@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Upload fixture</title>
+<style>body{font-family:sans-serif;margin:24px} section{border:1px solid #888;padding:12px;margin:12px 0} .hidden{display:none}</style>
+</head>
+<body>
+<h1>Upload fixture</h1>
+<p>Local test page for tools/snippets/capture_file_input.js. Case is chosen by ?case=A|B|C|D|E|F|G.</p>
+<div id="app"></div>
+<pre id="log"></pre>
+<script>
+const ORIGINAL_CLICK = HTMLInputElement.prototype.click;
+const ORIGINAL_PICKER = HTMLInputElement.prototype.showPicker;
+window.__results = { uploads: [], changeEvents: 0, rootChangeEvents: 0 };
+const log = (m) => { document.getElementById('log').textContent += m + '\n'; };
+const app = document.getElementById('app');
+const kase = new URLSearchParams(location.search).get('case') || 'A';
+document.title = 'Upload fixture ' + kase;
+
+function record(input, where) {
+  window.__results.changeEvents++;
+  const f = input.files && input.files[0];
+  if (f) { window.__results.uploads.push({ where, name: f.name, size: f.size }); log(`${where}: ${f.name} ${f.size}`); }
+  renderList();
+}
+function renderList() {
+  let ul = document.getElementById('list');
+  if (!ul) { ul = document.createElement('ul'); ul.id = 'list'; app.appendChild(ul); }
+  ul.innerHTML = window.__results.uploads.map((u, i) => `<li>${i + 1}. ${u.where} - ${u.name}</li>`).join('');
+}
+
+if (kase === 'A') {
+  // two visible inputs: resume and cover letter
+  app.innerHTML = `<section><label>Resume * <input type="file" id="res" accept=".pdf,.doc,.docx"></label></section>
+    <section><label>Cover Letter <input type="file" id="cov" accept=".pdf"></label></section>`;
+  document.getElementById('res').addEventListener('change', (e) => record(e.target, 'resume'));
+  document.getElementById('cov').addEventListener('change', (e) => record(e.target, 'cover'));
+}
+if (kase === 'B' || kase === 'D') {
+  // LinkedIn style: no input until the button is clicked; a detached input is created and clicked
+  app.innerHTML = `<section role="dialog" aria-modal="true"><h2>Apply</h2><button id="up">Upload resume</button></section>`;
+  document.getElementById('up').addEventListener('click', () => {
+    const i = document.createElement('input');
+    i.type = 'file'; i.accept = '.pdf';
+    i.addEventListener('change', () => record(i, 'detached'));
+    i.click();
+  });
+}
+if (kase === 'C') {
+  // React 17+ style: one delegated 'change' listener on the app root, input rendered on click
+  app.addEventListener('change', (e) => { window.__results.rootChangeEvents++; if (e.target.type === 'file') record(e.target, 'root-delegated'); });
+  app.innerHTML = `<section><div class="field"><span>Resume</span> <button id="up">Upload resume</button></div>
+    <div class="field"><span>Portfolio</span> <input type="file" id="port" class="hidden"></div></section>`;
+  document.getElementById('up').addEventListener('click', () => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.click(); // never attached by the "framework": only the root listener can hear it once attached
+  });
+}
+if (kase === 'E') {
+  // a send button whose text contains the upload text comes first; a background profile uploader
+  // sits behind an open dialog. Expect: only the dialog's own upload button is used, no submit.
+  window.__results.submits = 0;
+  app.innerHTML = `<section><label>Profile photo <input type="file" id="bg"></label></section>
+    <section role="dialog" aria-modal="true"><h2>Apply</h2>
+      <button id="send" type="submit">Upload resume and apply</button>
+      <button id="up" type="button">Upload resume</button></section>`;
+  document.getElementById('send').addEventListener('click', () => { window.__results.submits++; log('SUBMITTED'); });
+  document.getElementById('bg').addEventListener('change', (e) => record(e.target, 'background'));
+  document.getElementById('up').addEventListener('click', () => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.addEventListener('change', () => record(i, 'dialog'));
+    i.click();
+  });
+}
+if (kase === 'F') {
+  // a styled <label> is the upload "button": clicking it would open the native picker without calling
+  // input.click(). Expect: the label's own input is marked, nothing is clicked.
+  app.innerHTML = `<section role="dialog" aria-modal="true"><h2>Apply</h2>
+    <label for="f1" style="border:1px solid;padding:4px">Attach</label><input type="file" id="f1" style="display:none"></section>`;
+  document.getElementById('f1').addEventListener('change', (e) => record(e.target, 'label-input'));
+}
+if (kase === 'G') {
+  // the site dispatches a synthetic click event at a detached input instead of calling input.click()
+  app.innerHTML = `<section role="dialog" aria-modal="true"><h2>Apply</h2><button id="up">Upload resume</button></section>`;
+  document.getElementById('up').addEventListener('click', () => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.addEventListener('change', () => record(i, 'dispatched'));
+    document.getElementById('app').appendChild(i);
+    i.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+}
+window.__checkRestored = () => ({
+  clickRestored: HTMLInputElement.prototype.click === ORIGINAL_CLICK,
+  pickerRestored: HTMLInputElement.prototype.showPicker === ORIGINAL_PICKER,
+});
+</script>
+</body>
+</html>

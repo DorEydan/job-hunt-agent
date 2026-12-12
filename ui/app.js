@@ -289,10 +289,17 @@ pages.apps = async () => {
   $("#q").addEventListener("input", e => { state.q = e.target.value; draw(); });
   $("#appsTable").addEventListener("change", async e => {
     const sel = e.target.closest("[data-status]"); if (!sel) return;
-    try { const r = await api("/api/applications/status", { id: sel.dataset.status, status: sel.value, note: "changed in the control panel" });
+    const row = state.apps.find(x => x.id === sel.dataset.status); const before = row ? row.status : "";
+    const sentLike = ["sent", "interview", "rejected", "offer"];
+    let force = false;
+    if (sentLike.includes(before) && !sentLike.includes(sel.value)) {
+      if (!confirm(`This job was sent${row.date_sent ? " on " + row.date_sent : ""}. Change it to "${sel.value}" and clear the send date? Do this only if it was never really sent.`)) { sel.value = before; return; }
+      force = true;
+    }
+    try { const r = await api("/api/applications/status", { id: sel.dataset.status, status: sel.value, expect: before, force, note: "changed in the control panel" });
       toast(sel.value === "interview" ? "Good luck! The Prepare tab can make an interview prep." : (r.message || "Saved"));
-      const row = state.apps.find(x => x.id === sel.dataset.status); if (row) row.status = sel.value;
-    } catch (err) { toast(err.message); }
+      if (row) row.status = sel.value;
+    } catch (err) { sel.value = before; toast(err.message); if (/changed it/.test(err.message)) pages.apps(); }
   });
   draw();
 };

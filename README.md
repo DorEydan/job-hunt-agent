@@ -107,7 +107,11 @@ The **Prepare** tab:
 - **Ghost jobs** (a real company posting with no real hiring behind it): when the same job keeps coming back, the
   agent lists it under *Possibly a ghost job* with the signs it saw and asks *"Mark any of these as fake?"*. Marked
   jobs (status `ghost`) are never offered again; you can choose to skip that job only or the whole company.
-- **Statuses:** prepared, sent, interview, offer, rejected, manual, failed, skipped, ghost.
+- **Statuses:** prepared, sent, interview, offer, rejected, manual, waiting, failed, skipped, ghost. `waiting` parks a
+  job that needs something first (a document, a referral). `failed`, `manual` and `waiting` jobs block a duplicate
+  until you close them; `sent` is final (in the panel you can still correct it).
+- **Don't edit `applications.csv` in Excel and save it:** Excel rewrites the dates (2026-01-31 → 31/01/2026), and the
+  tracker then refuses to guess and blocks those jobs. Use the control panel, or `tracker.py doctor` to find problems.
 - **Tailoring per job** can be switched off (send your resume as is), and you choose where each job's files go:
   by company › role (recommended), field › company › role, role › company, or one dated folder per job.
 
@@ -167,7 +171,14 @@ See a full [sample run report](examples/sample-run-report.md) and a [sample appl
   subsets oversized fonts with fontTools while keeping glyph IDs, links and color icons: **4.4 MB → 0.3 MB**.
 - **Prompt-injection aware.** Job posts are treated as untrusted data; instructions inside them are ignored and
   scam patterns (payment, ID numbers, WhatsApp-only contacts) are flagged, not acted on.
-- **Duplicate protection.** Fuzzy matching on company + role (token Jaccard, difflib) plus LinkedIn job IDs.
+- **Duplicate protection.** Fuzzy matching on company + role (token Jaccard, difflib) plus normalized job URLs
+  (LinkedIn job IDs, tracking parameters dropped). Before each send the agent checks the job is still open and not
+  already applied to, then *claims* it (`update --expect`), so two runs can never send the same job twice.
+- **A log that can't silently break.** One writer at a time (an OS file lock the OS frees if a run crashes), atomic
+  saves, a strict CSV parser that refuses a damaged file instead of rewriting it, unreadable dates block instead of
+  allowing a duplicate, and cell text that Excel would run as a formula is neutralized.
+- **Safe resume uploads.** `tools/snippets/capture_file_input.js` finds the resume field without opening the native
+  file picker and refuses buttons that would submit; tested on local pages with the tricky cases real forms have.
 - **Locked-down local server.** The control panel binds to `127.0.0.1` (published only on `127.0.0.1` in Docker),
   rejects foreign `Host`/`Origin` and cross-site requests (DNS-rebinding and CSRF), uses a strict CSP, and validates
   every input. Uploads are size-capped, type-checked (a `.docx` must be a real Word zip, not a zip bomb) and saved
@@ -191,7 +202,8 @@ tools/
   ai.py                  one small client for any AI provider (OpenAI-compatible or Anthropic)
   match.py               offline matching of a posting to your resume; course search links
   pdf_export.py          Word (Windows) or LibreOffice (Docker, Linux, macOS)
-  tracker.py             application log with the "no re-send within 60 days" rule
+  tracker.py             application log: no re-sends, claims before sending, doctor
+  snippets/              browser snippet for resume uploads (tests/upload_fixtures has its test pages)
   shrink_pdf.py          font subsetting for small PDFs
   docx_to_pdf.ps1        Word export to PDF
 examples/                fictional sample resume, run report and application log
@@ -230,6 +242,8 @@ types passwords. New sites the agent discovers are added switched off, for you t
 .venv\Scripts\python.exe tools\tailor_resume.py --list
 .venv\Scripts\python.exe tools\tailor_resume.py --out out\test --first "Frameworks=React" --line-order "Frameworks"
 .venv\Scripts\python.exe tools\tracker.py list --days 60
+.venv\Scripts\python.exe tools\tracker.py show --id 12
+.venv\Scripts\python.exe tools\tracker.py doctor
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 

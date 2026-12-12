@@ -90,6 +90,13 @@ class TailorResume(unittest.TestCase):
             self.assertNotEqual(p.returncode, 0)
             self.assertIn("not a skill", p.stdout + p.stderr)
 
+    def test_bad_line_order_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            for order, msg in (("Frameworks,,", "empty entry"), ("Frameworks,frameworks", "same line twice")):
+                p = tailor("--out", d, "--no-pdf", "--line-order", order)
+                self.assertNotEqual(p.returncode, 0, order)
+                self.assertIn(msg, p.stdout + p.stderr)
+
 
 class ServerValidation(unittest.TestCase):
     def test_example_config_is_valid(self):

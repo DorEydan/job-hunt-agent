@@ -49,7 +49,7 @@ _ai_slots = threading.BoundedSemaphore(2)  # AI calls are slow and may cost mone
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 IN_DOCKER = os.environ.get("JOBHUNT_IN_DOCKER") == "1" or Path("/.dockerenv").exists()
 UPLOAD_KINDS = {"resume": {".docx"}, "cover_letter": {".docx", ".pdf", ".txt", ".md"}}
-STATUSES = ["prepared", "sent", "interview", "offer", "rejected", "manual", "failed", "skipped", "ghost"]
+STATUSES = ["prepared", "sent", "interview", "offer", "rejected", "manual", "waiting", "failed", "skipped", "ghost"]
 NOTE_DIRS = {"prep": ROOT / "prep", "learning": ROOT / "learning"}
 NOTE_NAME = re.compile(r"[A-Za-z0-9][\w .()&+-]{0,100}\.md")  # always used with fullmatch
 PLATFORMS = ["youtube", "official-docs", "freecodecamp", "udemy", "coursera", "edx", "pluralsight", "linkedin-learning"]
@@ -1032,14 +1032,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, **builder_tips(body)})
             if path == "/api/applications/status":
                 rid, status = str(body.get("id", "")), body.get("status")
-                note = body.get("note", "")
-                if not rid.isdigit() or status not in STATUSES or not isinstance(note, str) or len(note) > 500:
+                note, expect = body.get("note", ""), body.get("expect", "")
+                if not (rid.isascii() and rid.isdigit()) or status not in STATUSES or not isinstance(note, str) \
+                        or len(note) > 500 or (expect and expect not in STATUSES):
                     return self._send(400, {"error": "Bad id, status or note."})
                 args = ["tools/tracker.py", "update", f"--id={rid}", f"--status={status}"]
+                if expect:  # the row may have changed since the page loaded (an agent run)
+                    args.append(f"--expect={expect}")
+                if body.get("force") is True:  # the candidate confirmed: a "sent" row was never really sent
+                    args.append("--force")
                 if note.strip():
                     args.append(f"--notes={note.strip()}")
-                code, out, err = run_tool(args, timeout=30)
-                return self._send(200 if code == 0 else 400, {"ok": code == 0, "message": (out or err).strip()})
+                code, out, err = run_tool(args, timeout=90)
+                msg = (out or err).strip()
+                if code == 0:
+                    return self._send(200, {"ok": True, "message": msg})
+                return self._send(409 if code == 4 else 400, {"ok": False, "error": msg or "Could not change the status."})
             return self._send(404, {"error": "Not found"})
         except (ValueError, json.JSONDecodeError) as e:
             return self._send(400, {"error": str(e)})

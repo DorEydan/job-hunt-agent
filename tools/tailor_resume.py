@@ -179,6 +179,8 @@ def main():
         ap.error("--out is required (or use --list)")
 
     by_label = {lbl.lower(): (m, lbl, items) for m, lbl, items in lines}
+    if len(by_label) != len(lines):
+        sys.exit("Two skill lines in the resume have the same label; give each line its own label first.")
     new_items = {lbl: items for _, lbl, items in lines}
     for spec in args.first:
         if "=" not in spec:
@@ -193,9 +195,14 @@ def main():
 
     order = [l for _, l, _ in lines]
     if args.line_order:
-        wanted = [by_label.get(x.strip().lower(), (None, None))[1] for x in args.line_order.split(",")]
+        parts = [x.strip() for x in args.line_order.split(",")]
+        if "" in parts:
+            sys.exit("--line-order has an empty entry (a stray comma?).")
+        wanted = [by_label.get(x.lower(), (None, None))[1] for x in parts]
         if None in wanted:
             sys.exit(f"--line-order has an unknown label. Valid: {order}")
+        if len(set(wanted)) != len(wanted):
+            sys.exit("--line-order names the same line twice.")
         order = wanted + [l for l in order if l not in wanted]
 
     first_m, last_m = lines[0][0], lines[-1][0]
@@ -209,6 +216,8 @@ def main():
 
     # Self-check: same skills per line, every other paragraph untouched.
     check = find_skill_lines(out_xml)
+    if sorted(l for _, l, _ in check) != sorted(l for _, l, _ in lines):
+        sys.exit("Self-check failed: the set of skill lines changed.")
     for _, lbl, items in check:
         orig = next(i for _, l, i in lines if l == lbl)
         if sorted(items) != sorted(orig):
@@ -225,6 +234,8 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     name = safe_name(CONFIG.get("resume_output_name") or base.stem) or "resume"
     docx_path = out_dir / f"{name}.docx"
+    if docx_path.resolve() == Path(base).resolve():
+        sys.exit("The output would overwrite the base resume. Use another --out folder.")
     with zipfile.ZipFile(base) as src, zipfile.ZipFile(docx_path, "w", zipfile.ZIP_DEFLATED) as dst:
         for info in src.infolist():
             if info.filename.endswith("/"):
