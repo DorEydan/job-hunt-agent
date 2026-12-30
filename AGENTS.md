@@ -18,6 +18,7 @@ Project folder: the folder this file is in. Run every tool with the project's Py
 | `sources.md` | General search tips and notes learned during runs (the site list itself is `config.json → sources`) |
 | `prep/`, `learning/` | Interview prep pages and course lists the agent writes (see below) |
 | `tools/tailor_resume.py` | Reorders skills in the base resume and writes `.docx` + small `.pdf` (`--list` shows the skills) |
+| `tools/jobs.py` | Finds postings on public job boards and feeds and keeps them in `jobs.json` (`search`, `list`, `show`, `hide`, `watch`) |
 | `tools/tracker.py` | `applications.csv` log + the "no re-send" check. Commands: `check`, `add`, `update`, `show --id N`, `folder`, `list`, `doctor` |
 | `tools/snippets/capture_file_input.js` | Finds or captures the resume file input on a form (see `sources.md` → Upload recipe) |
 | `applications/...` | One folder per job (layout: `resume_tailoring.folder_layout`, path from `tracker.py folder`): resume PDF + `job.md` |
@@ -91,6 +92,13 @@ Reports and messages to the candidate are in `config.json → report_language` (
    `search_terms_en` / `search_terms_local` (local-language terms, e.g. Hebrew in Israel). Skip disabled sites silently.
    - `search` is a URL template or plain instructions. In a URL, replace `{query}` with a URL-encoded search term,
      `{location}` with `search_location`, `{days}` with `search_window_days` and `{seconds}` with that window in seconds.
+   - **Start with the finder:** run `tools/jobs.py search`, then `tools/jobs.py list --json`. That is one more
+     source, already fetched from public APIs (the companies in `watchlist` and the feeds in `feeds`), filtered and
+     scored 0–100 (`score10` is the same on the 1–10 scale). Take its postings through steps 3–7 like any other:
+     open each one to confirm it is still up, and run `tracker.py check` (a job the candidate already prepared in
+     the control panel comes back DUPLICATE: list it in the report with its existing id instead of preparing it
+     again). `tools/jobs.py show <uid>` prints one posting's text. The finder covers only those public sources:
+     still search every enabled site below.
    - Look at postings from the last `search_window_days` days (7 if the site has no date filter).
    - `needs_signin: true` → use your browser tool on the candidate's own browser (e.g. Claude in Chrome). Otherwise
      web search / fetch or any browser. If no such browser tool is connected, do the public sites and list the

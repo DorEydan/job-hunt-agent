@@ -9,6 +9,7 @@ application log, run reports and automation setup. Standard library only.
 """
 import argparse
 import base64
+import datetime as dt
 import io
 import csv
 import json
@@ -18,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 import zipfile
 import xml.etree.ElementTree as ET
@@ -33,6 +35,8 @@ import resume_profile  # noqa: E402
 import resume_builder  # noqa: E402
 import ai  # noqa: E402
 import match  # noqa: E402
+import jobs  # noqa: E402
+import jobsources  # noqa: E402
 
 UI_DIR = ROOT / "ui"
 RUNS_DIR = ROOT / "runs"
@@ -73,6 +77,8 @@ def read_config():
     cfg.setdefault("setup_complete", True)  # configs from before the setup wizard are already set up
     for k, v in example.items():  # settings added in newer versions get their defaults
         cfg.setdefault(k, v)
+    for k, default in (("feeds", jobs.DEFAULT_FEEDS), ("inbox", jobs.DEFAULT_INBOX)):  # and inside these two
+        cfg[k] = {**default, **(cfg[k] if isinstance(cfg.get(k), dict) else {})}
     return cfg, True
 
 
@@ -137,6 +143,7 @@ def validate_config(cfg):
     if not isinstance(loc, dict):
         errs.append("locations: must be an object.")
     errs += validate_extras(cfg)
+    errs += jobs.validate_settings(cfg)
     return errs
 
 
@@ -639,8 +646,8 @@ def match_posting(body):
     return res
 
 
-def prepare_for_posting(body):
-    """Make the tailored PDF for a pasted posting and log it, like the agent does (method: manual)."""
+def prepare_for_posting(body, source="manual", method="manual", score=None):
+    """Make the tailored PDF for a posting and log it, like the agent does. Nothing is sent."""
     company, role = body.get("company"), body.get("role")
     for v, n in ((company, "company"), (role, "role")):
         if not isinstance(v, str) or not v.strip() or len(v) > 120 or CONTROL.search(v):
@@ -666,16 +673,210 @@ def prepare_for_posting(body):
     code, out, err = run_tool(args)
     if code != 0:
         raise ValueError((err or out).strip()[-300:])
-    pdf = json.loads(out[out.index("{"):]).get("pdf", "")
+    made = json.loads(out[out.index("{"):])
+    pdf = made.get("pdf", "")
+    if not pdf or not Path(pdf).is_file():
+        raise ValueError("The resume PDF was not made. Check the Resumes page (Test the export).")
+    if score:
+        res["score"] = score
     (ROOT / folder / "job.md").write_text(
         f"# {role} - {company}\n\n- URL: {url}\n- Score: {res['score']}/10 {res.get('reason', '')}\n"
-        f"- Matched: {', '.join(res['matched'])}\n- Gaps: {', '.join(res['gaps'])}\n- Apply method: manual\n"
+        f"- Matched: {', '.join(res['matched'])}\n- Gaps: {', '.join(res['gaps'])}\n- Source: {source}\n- Apply method: {method}\n"
         f"- Resume variant: {res['variant']}\n\n## Posting\n\n{body['posting'][:20_000]}\n", encoding="utf-8")
     code, new_id, err = run_tool(["tools/tracker.py", "add", f"--company={company}", f"--role={role}", f"--url={url}",
-                                  "--source=manual", "--method=manual", f"--score={res['score']}", f"--folder={folder}"], timeout=30)
+                                  f"--source={source}", f"--method={method}", f"--score={res['score']}", f"--folder={folder}"], timeout=30)
     if code != 0:
         raise ValueError((err or new_id).strip()[-300:] or "Could not log the application.")
-    return {"folder": folder, "pdf": Path(pdf).name if pdf else "", "id": new_id.strip(), **{k: res[k] for k in ("score", "matched", "gaps")}}
+    return {"folder": folder, "pdf": Path(pdf).name, "pdf_mb": made.get("pdf_mb"), "warning": made.get("warning") or "",
+            "id": new_id.strip(), "variant": res["variant"], "first": res["first"],
+            **{k: res[k] for k in ("score", "matched", "gaps")}}
+
+
+# ---------- find jobs ----------
+
+_search_lock = threading.Lock()
+_search_cancel = threading.Event()
+_search_state = {"running": False, "step": "", "done": 0, "total": 0, "result": None, "error": ""}
+_meta_lock = threading.Lock()
+META_PATH = ROOT / "applications_meta.json"
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+_alive = {"at": time.monotonic(), "app_mode": False}
+
+
+def search_start(force=False):
+    """Start one background search. False when one is already running."""
+    global _search_state
+    with _search_lock:
+        if _search_state["running"]:
+            return False
+        cfg, _ = read_config()
+        _search_cancel.clear()
+        state = _search_state = {"running": True, "step": "Starting", "done": 0, "total": 0, "result": None, "error": ""}
+
+        def run():
+            try:
+                state["result"] = jobs.search(cfg, progress=state.update, cancel=_search_cancel, force=force)
+            except (jobs.StoreError, jobsources.SourceError) as e:
+                state["error"] = str(e)
+            except Exception as e:
+                state["error"] = f"{type(e).__name__}: {e}"
+            finally:
+                state["running"] = False
+        threading.Thread(target=run, daemon=True).start()
+    return True
+
+
+def inbox_uid(body):
+    uid = body.get("uid") if isinstance(body, dict) else None
+    if not isinstance(uid, str) or not jobs.UID.fullmatch(uid):
+        raise ValueError("Unknown posting.")
+    return uid
+
+
+def prepare_job(body):
+    """Prepare the resume for a posting in the inbox: the version the score picked, logged with its real source."""
+    uid = inbox_uid(body)
+    e = jobs.get(uid)
+    if not (e.get("description") or "").strip():
+        raise ValueError("This posting has no text here. Open it, then add it with its text (Add a job).")
+    board = e.get("source") in jobsources.BOARDS
+    res = prepare_for_posting(
+        {"company": e.get("company") or "Unknown company", "role": e["title"][:120], "url": e.get("url") or "",
+         "posting": e["description"], "variant": e.get("variant")},
+        source=e.get("source") or "manual", method=("ats:" + e["apply_url"])[:300] if board and e.get("apply_url") else "manual",
+        score=e.get("score10"))
+    if res.get("id"):
+        jobs.mark_prepared(uid, res["id"])
+    return res
+
+
+def add_job(body):
+    """Put one posting in the inbox: from a supported board's address, or from pasted text."""
+    cfg, _ = read_config()
+    url = body.get("url") or ""
+    text, title, company = body.get("text") or "", body.get("title") or "", body.get("company") or ""
+    if not all(isinstance(v, str) for v in (url, text, title, company)) or len(url) > 500 or len(text) > 60_000 \
+            or len(title) > 160 or len(company) > 120:
+        raise ValueError("Too long, or not text.")
+    if url and not re.match(r"https?://\S+$", url):
+        raise ValueError("The link must start with http:// or https://.")
+    if not text.strip():
+        if not url:
+            raise ValueError("Paste the posting's link or its text.")
+        item = jobsources.posting_from_url(url)
+        if not item:
+            return {"need_text": True, "message": "This link cannot be read automatically (only public company boards can). "
+                                                  "Paste the posting's title and text below."}
+        return {"job": jobs.add_job(cfg, item)}
+    if not title.strip():
+        raise ValueError("Enter the job title.")
+    return {"job": jobs.add_manual(cfg, company, title, url, text)}
+
+
+def check_board(body):
+    """What a careers-page address points at, and how many postings its board has right now."""
+    url = body.get("url")
+    d = jobsources.detect_board(url) if isinstance(url, str) else None
+    if not d:
+        raise ValueError("That address is not a board this tool can read. Supported: " +
+                         ", ".join(v[0] for v in jobsources.BOARDS.values()) + ". Open the company's careers page, "
+                         "click one job, and paste that page's address.")
+    items = jobsources.board_jobs(d["ats"], d["token"])
+    names = [j["company"] for j in items if j["company"] and j["company"].lower() != d["token"].lower()]
+    return {"ats": d["ats"], "token": d["token"], "label": jobsources.BOARDS[d["ats"]][0], "count": len(items),
+            "name": (names[0] if names else d["token"])[:80], "sample": [j["title"] for j in items[:3]]}
+
+
+def read_meta():
+    try:
+        data = json.loads(META_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def row_key(r):
+    return f"{r.get('company', '')}|{r.get('role', '')}|{r.get('date_found', '')}"
+
+
+def applications_with_notes():
+    """The log's rows, each with the candidate's own follow-up date, contact and notes (kept beside the log)."""
+    meta = read_meta()
+    rows = read_applications()
+    for r in rows:
+        m = meta.get(r["id"])
+        ok = isinstance(m, dict) and m.get("key") == row_key(r)  # ids can be reused after a restore: check it is the same row
+        r["meta"] = {k: str(m.get(k, ""))[:n] for k, n in (("follow_up", 10), ("contact", 200), ("notes", 4000))} if ok else {}
+    return rows
+
+
+def save_meta(body):
+    rid = str(body.get("id", ""))
+    row = next((r for r in read_applications() if r["id"] == rid), None)
+    if not row:
+        raise ValueError("That application is not in the log.")
+    follow, contact, notes = body.get("follow_up", ""), body.get("contact", ""), body.get("notes", "")
+    if not all(isinstance(v, str) for v in (follow, contact, notes)) or (follow and not DAY.fullmatch(follow)) \
+            or len(contact) > 200 or len(notes) > 4000 or CONTROL.search(contact):
+        raise ValueError("A date like 2026-01-31, a contact of up to 200 characters, notes of up to 4000.")
+    with _meta_lock:
+        meta = read_meta()
+        meta[rid] = {"key": row_key(row), "follow_up": follow, "contact": contact.strip(), "notes": notes.strip()}
+        tmp = META_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(META_PATH)
+    return {"meta": {k: v for k, v in meta[rid].items() if k != "key"}}
+
+
+def application_folder(rid):
+    row = next((r for r in read_applications() if r["id"] == rid), None)
+    folder = (ROOT / row["folder"]).resolve() if row and row.get("folder") else None
+    if not folder or not folder.is_relative_to((ROOT / "applications").resolve()) or not folder.is_dir():
+        raise ValueError("This application has no folder here.")
+    return folder
+
+
+def application_files(rid):
+    """The posting as saved when the job was prepared, and whether its PDF is there."""
+    folder = application_folder(rid)
+    md = folder / "job.md"
+    text = md.read_text(encoding="utf-8", errors="replace")[:60_000] if md.is_file() and md.stat().st_size < 2_000_000 else ""
+    pdfs = sorted(p.name for p in folder.glob("*.pdf") if p.is_file())
+    return {"job_md": text, "pdf": pdfs[0] if pdfs else ""}
+
+
+def pdf_words(path):
+    """What a program that reads the PDF gets out of it, to check the name and contact details survive."""
+    try:
+        from pypdf import PdfReader
+        return "\n".join((pg.extract_text() or "") for pg in PdfReader(str(path)).pages[:5])[:30_000]
+    except Exception:
+        return None
+
+
+def pdf_check(rid):
+    """A text-extraction check of the prepared PDF: can software read the name, email and phone in it?"""
+    folder = application_folder(rid)
+    pdfs = sorted(p for p in folder.glob("*.pdf") if p.is_file())
+    if not pdfs:
+        raise ValueError("There is no PDF in this application's folder.")
+    text = pdf_words(pdfs[0])
+    if text is None:
+        return {"readable": False, "checks": [], "note": "The PDF could not be read here (pypdf missing or the file is damaged)."}
+    cfg, _ = read_config()
+    cand = cfg.get("candidate") or {}
+    flat = re.sub(r"\s+", "", text).lower()
+    digits = re.sub(r"\D", "", text)
+    checks = []
+    for label, value, hay, needle in (
+            ("Name", cand.get("full_name", ""), flat, re.sub(r"\s+", "", cand.get("full_name", "")).lower()),
+            ("Email", cand.get("email", ""), flat, cand.get("email", "").lower()),
+            ("Phone", cand.get("phone", ""), digits, re.sub(r"\D", "", cand.get("phone", ""))[-7:])):
+        if value:
+            checks.append({"label": label, "ok": bool(needle) and needle in hay})
+    return {"readable": len(flat) > 200, "chars": len(flat), "checks": checks, "preview": text[:1500],
+            "note": "" if len(flat) > 200 else "Almost no text came out: the PDF may be an image. Software that screens "
+                                               "resumes would see an empty page."}
 
 
 def ai_polish(body):
@@ -857,8 +1058,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/":
                 return self._send(200, (UI_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/api/ping":
-                return self._send(200, {"ok": True})
-            if path in ("/app.js", "/setup.js", "/builder.js", "/prepare.js", "/ai.js"):
+                _alive["at"] = time.monotonic()
+                return self._send(200, {"ok": True, "app": "job-hunt-agent", "app_mode": _alive["app_mode"]})
+            if path in ("/app.js", "/setup.js", "/builder.js", "/prepare.js", "/ai.js", "/jobs.js", "/pipeline.js"):
                 return self._send(200, (UI_DIR / path[1:]).read_bytes(), "text/javascript; charset=utf-8")
             if path == "/api/config":
                 cfg, exists = read_config()
@@ -867,7 +1069,33 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/health":
                 return self._send(200, {"items": health()})
             if path == "/api/applications":
-                return self._send(200, {"rows": read_applications(), "statuses": STATUSES})
+                return self._send(200, {"rows": applications_with_notes(), "statuses": STATUSES})
+            if path in ("/api/applications/files", "/api/applications/pdf", "/api/applications/pdf-check"):
+                rid = q.get("id", [""])[0]
+                if not (rid.isascii() and rid.isdigit()):
+                    raise ValueError("Bad id.")
+                if path.endswith("/files"):
+                    return self._send(200, application_files(rid))
+                if path.endswith("/pdf-check"):
+                    return self._send(200, pdf_check(rid))
+                folder = application_folder(rid)
+                pdfs = sorted(p for p in folder.glob("*.pdf") if p.is_file())
+                if not pdfs or pdfs[0].stat().st_size > 20_000_000:
+                    raise ValueError("There is no PDF in this application's folder.")
+                name = re.sub(r"[^A-Za-z0-9._ -]", "_", pdfs[0].name) or "resume.pdf"
+                return self._send(200, pdfs[0].read_bytes(), "application/pdf",
+                                  {"Content-Disposition": f'attachment; filename="{name}"'})
+            if path == "/api/jobs":
+                cfg, _ = read_config()
+                store = jobs.load()
+                return self._send(200, {**jobs.listing(store), "catalog": jobsources.catalog(), "search": _search_state,
+                                        "missing_skills": jobs.missing_skills(store), "settings": jobs.settings(cfg)})
+            if path == "/api/jobs/status":
+                return self._send(200, _search_state)
+            if path == "/api/jobs/item":
+                uid = inbox_uid({"uid": q.get("uid", [""])[0]})
+                e = jobs.get(uid)
+                return self._send(200, {"job": {k: e.get(k) for k in jobs.LIST_FIELDS + ("description", "tags", "regions")}})
             if path == "/api/runs":
                 files = sorted((p for p in RUNS_DIR.glob("*.md") if RUN_NAME.fullmatch(p.name)), reverse=True) \
                     if RUNS_DIR.exists() else []
@@ -938,7 +1166,7 @@ class Handler(BaseHTTPRequestHandler):
                 cfg, _ = read_config()
                 return self._send(200, {"prompt": schedule_prompt(), "folder": host_folder(), **schedule_info(cfg)})
             return self._send(404, {"error": "Not found"})
-        except ValueError as e:
+        except (ValueError, jobs.StoreError, jobsources.SourceError) as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:  # keep the panel alive and show the problem
             return self._send(500, {"error": f"{type(e).__name__}: {e}"})
@@ -1030,6 +1258,30 @@ class Handler(BaseHTTPRequestHandler):
                 if path.endswith("build"):
                     return self._send(200, {"ok": True, **builder_build(body)})
                 return self._send(200, {"ok": True, **builder_tips(body)})
+            if path.startswith("/api/jobs/") or path in ("/api/watch/check", "/api/applications/meta", "/api/shutdown"):
+                if not isinstance(body, dict):
+                    raise ValueError("Bad request.")
+                if path == "/api/jobs/search":
+                    return self._send(200, {"ok": True, "started": search_start(body.get("force") is True), "search": _search_state})
+                if path == "/api/jobs/cancel":
+                    _search_cancel.set()
+                    return self._send(200, {"ok": True})
+                if path == "/api/jobs/state":
+                    return self._send(200, {"ok": True, "state": jobs.set_state(inbox_uid(body), body.get("state"))})
+                if path == "/api/jobs/prepare":
+                    return self._send(200, {"ok": True, **prepare_job(body)})
+                if path == "/api/jobs/add":
+                    return self._send(200, {"ok": True, **add_job(body)})
+                if path == "/api/watch/check":
+                    return self._send(200, {"ok": True, **check_board(body)})
+                if path == "/api/applications/meta":
+                    return self._send(200, {"ok": True, **save_meta(body)})
+                if path == "/api/shutdown":
+                    if IN_DOCKER:
+                        raise ValueError("In Docker, stop the panel with: docker compose down")
+                    threading.Thread(target=self.server.shutdown, daemon=True).start()
+                    return self._send(200, {"ok": True})
+                return self._send(404, {"error": "Not found"})
             if path == "/api/applications/status":
                 rid, status = str(body.get("id", "")), body.get("status")
                 note, expect = body.get("note", ""), body.get("expect", "")
@@ -1049,26 +1301,114 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, "message": msg})
                 return self._send(409 if code == 4 else 400, {"ok": False, "error": msg or "Could not change the status."})
             return self._send(404, {"error": "Not found"})
-        except (ValueError, json.JSONDecodeError) as e:
+        except (ValueError, json.JSONDecodeError, jobs.StoreError, jobsources.SourceError) as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:
             return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+
+
+class PanelServer(ThreadingHTTPServer):
+    request_queue_size = 64  # the page asks for a dozen things at once; the default of 5 drops some on Windows
+    daemon_threads = True
+
+
+def app_browser():
+    """Edge, or another Chromium browser, that can show the panel in a window of its own. None when there is none."""
+    if os.name == "nt":
+        roots = [os.environ.get(k) for k in ("ProgramFiles(x86)", "ProgramFiles", "LocalAppData")]
+        for tail in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"):
+            for root in roots:
+                if root and (Path(root) / tail).is_file():
+                    return str(Path(root) / tail)
+        return None
+    mac = ["/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+           "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+    for exe in mac:
+        if Path(exe).is_file():
+            return exe
+    for name in ("microsoft-edge", "microsoft-edge-stable", "google-chrome", "chromium", "chromium-browser"):
+        if shutil.which(name):
+            return shutil.which(name)
+    return None
+
+
+def open_panel(url, app):
+    """Show the panel: in its own window (the browser's app mode, in the candidate's normal profile, so links to job
+    sites open signed in), or as a tab in the default browser."""
+    exe = app_browser() if app else None
+    if exe:
+        try:
+            subprocess.Popen([exe, f"--app={url}"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, close_fds=True)
+            return "window"
+        except OSError:
+            pass
+    webbrowser.open(url)
+    return "tab"
+
+
+def running_panel(port):
+    """True when a Job-Hunt Agent panel already answers on this port."""
+    import urllib.request
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{port}/api/ping", timeout=2) as r:
+            return json.loads(r.read(2000)).get("app") == "job-hunt-agent"
+    except Exception:
+        return False
+
+
+def stop_when_closed(srv, idle=240):
+    """In window mode nobody sees a console to close: stop once the page has not been heard from for a while.
+    The page pings every 20 seconds; a minimized window is slowed down by the browser, hence the long wait.
+    A search or an export in progress is never cut."""
+    while True:
+        time.sleep(10)
+        busy = _search_state["running"] or _tool_lock.locked()
+        if not busy and time.monotonic() - _alive["at"] > idle:
+            srv.shutdown()
+            return
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--app", action="store_true",
+                    help="open the panel in a window of its own (Edge or Chrome app mode) and stop when it is closed")
     ap.add_argument("--host", default="127.0.0.1",
                     help="address to listen on; use 0.0.0.0 only inside Docker (publish it on 127.0.0.1)")
     args = ap.parse_args()
-    srv = ThreadingHTTPServer((args.host, args.port), Handler)
-    url = f"http://127.0.0.1:{args.port}/"
-    print(f"Job-Hunt Agent control panel: {url}  (Ctrl+C to stop)")
+    log_path, to_file = ROOT / ".panel.log", sys.stdout is None or sys.stderr is None
+    if to_file:  # started without a console (pythonw): keep messages in a file
+        sys.stdout = sys.stderr = open(log_path, "w", encoding="utf-8", buffering=1)
+    elif args.app:
+        log_path.write_text("", encoding="utf-8")
+
+    def say(msg):  # start.ps1 reads the file to know the panel is up
+        print(msg)
+        if args.app and not to_file:
+            with open(log_path, "a", encoding="utf-8") as f:
+                f.write(msg + "\n")
+    try:
+        srv = PanelServer((args.host, args.port), Handler)
+    except OSError:
+        if args.host != "127.0.0.1" or args.no_browser:
+            raise
+        if running_panel(args.port):  # already open: show that one instead of starting a second
+            say("The control panel is already running; opening it.")
+            open_panel(f"http://127.0.0.1:{args.port}/", args.app)
+            return
+        srv = PanelServer((args.host, 0), Handler)  # the port is taken by something else: use a free one
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    say(f"Job-Hunt Agent control panel: {url}  (Ctrl+C to stop)")
     if pdf_export.engine() == "word":
         threading.Thread(target=check_word, daemon=True).start()  # warm up the slow Word check
     if not args.no_browser:
-        webbrowser.open(url)
+        shown = open_panel(url, args.app)
+        if args.app:
+            _alive.update(at=time.monotonic(), app_mode=True)
+            threading.Thread(target=stop_when_closed, args=(srv,), daemon=True).start()
+            print("Opened in its own window." if shown == "window" else "No Edge or Chrome found: opened in the default browser.")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

@@ -286,5 +286,10 @@
     "base_url": "",
     "api_key_env": ""
   },
-  "_ai_note": "AI for the control panel's own features (any provider: openai, gemini, anthropic, ollama, lmstudio, openrouter, groq, mistral, deepseek, custom). Keys live in environment variables or .env, never here. The automatic agent itself runs in an agent tool that reads AGENTS.md."
+  "_ai_note": "AI for the control panel's own features (any provider: openai, gemini, anthropic, ollama, lmstudio, openrouter, groq, mistral, deepseek, custom). Keys live in environment variables or .env, never here. The automatic agent itself runs in an agent tool that reads AGENTS.md.",
+
+  "_finder_note": "Find jobs (control panel, or tools/jobs.py search) reads these public sources. watchlist: company boards, added from a careers-page address on the Companies and feeds page. feeds: public job listings, on or off. inbox: what the list keeps.",
+  "watchlist": [],
+  "feeds": { "himalayas": true, "jobicy": true, "remoteok": true, "workingnomads": true, "arbeitnow": false, "remotive": false },
+  "inbox": { "min_score": 50, "keep_days": 30, "remote_regions": ["Worldwide", "Anywhere", "Global", "EMEA"] }
 }

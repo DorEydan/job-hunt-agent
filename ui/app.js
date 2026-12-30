@@ -1,8 +1,10 @@
 const TABS = [
-  ["home", "Home"], ["profile", "Profile"], ["search", "Job search"], ["sources", "Sites"], ["resumes", "Resumes"], ["builder", "Resume builder"],
-  ["answers", "Applying"], ["ai", "AI"], ["automate", "Schedule"], ["apps", "Applications"], ["manual", "Apply by hand"], ["prepare", "Prepare"], ["runs", "Run reports"],
+  ["home", "Home"], ["find", "Find jobs"], ["apps", "Applications"], ["manual", "Apply by hand"], ["prepare", "Prepare"], ["runs", "Run reports"],
+  ["profile", "Profile"], ["search", "Job search"], ["feeds", "Companies and feeds"], ["sources", "Sites"], ["resumes", "Resumes"], ["builder", "Resume builder"],
+  ["answers", "Applying"], ["ai", "AI"], ["automate", "Schedule"],
 ];
-const CONFIG_TABS = new Set(["profile", "search", "sources", "resumes", "answers", "automate"]);
+const NAV_GROUPS = { find: "Your search", profile: "Settings" };  // a label above the tab that starts each group
+const CONFIG_TABS = new Set(["profile", "search", "feeds", "sources", "resumes", "answers", "automate"]);
 const DAYS = [["sun", "Sun"], ["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"]];
 const JOB_TYPES = [["full_time", "Full-time"], ["part_time", "Part-time"], ["student", "Student positions"],
   ["internship", "Internships"], ["contract", "Contract"], ["freelance", "Freelance"]];
@@ -82,7 +84,7 @@ function updateSavebar() { $("#savebar").classList.toggle("show", !state.wizard 
 
 function renderNav() {
   const counts = { apps: state.apps.length };
-  $("#nav").innerHTML = TABS.map(([id, name]) =>
+  $("#nav").innerHTML = TABS.map(([id, name]) => (NAV_GROUPS[id] ? `<div class="grp">${NAV_GROUPS[id]}</div>` : "") +
     `<button data-tab="${id}" class="${state.tab === id ? "active" : ""}">${name}${counts[id] ? `<span class="n">${counts[id]}</span>` : ""}</button>`).join("");
 }
 $("#nav").addEventListener("click", e => { const b = e.target.closest("button"); if (b) go(b.dataset.tab); });
@@ -142,7 +144,8 @@ document.addEventListener("click", e => {
 const pages = {};
 
 pages.home = async () => {
-  $("#main").innerHTML = `<h2>Welcome</h2><p class="lead">This agent searches job boards on a schedule, tailors your resume to each job and sends applications only after you approve them. Set it up once, top to bottom.</p>
+  $("#main").innerHTML = `<h2>Welcome</h2><p class="lead">Find jobs here, or let an agent search on a schedule. Either way your resume is tailored to each job, and nothing is sent without you. Set it up once, top to bottom.</p>
+    <div class="card"><h3>Look for jobs now</h3><p class="sub" style="margin:0 0 10px">Find jobs reads public company boards and job feeds, scores each posting against your resume and explains the score.</p><a class="btn primary" href="#" data-go="find">Open Find jobs</a></div>
     <div class="stats" id="stats"></div><div style="height:16px"></div>
     <div class="card health"><h3>Setup checklist</h3><ul id="health"><li><span></span><span class="sub">Checking… (the Word check can take a few seconds)</span></li></ul></div>`;
   const s = { prepared: 0, sent: 0, manual: 0, failed: 0 }; state.apps.forEach(r => { if (r.status in s) s[r.status]++; });
@@ -265,44 +268,7 @@ pages.answers = () => {
   </div>`;
 };
 
-pages.apps = async () => {
-  const d = await api("/api/applications"); state.apps = d.rows; state.statuses = d.statuses; renderNav();
-  const draw = () => {
-    const q = state.q.toLowerCase();
-    const rows = state.apps.filter(r => (state.filter === "all" || r.status === state.filter) && (!q || (r.company + " " + r.role + " " + r.source).toLowerCase().includes(q)))
-      .sort((a, b) => (+b.id) - (+a.id));
-    $("#appsTable").innerHTML = rows.length ? `<table><thead><tr><th>#</th><th>Company</th><th>Role</th><th>Status</th><th>Found</th><th>Sent</th><th>Score</th><th>Source</th></tr></thead><tbody>
-      ${rows.map(r => `<tr><td class="num">${esc(r.id)}</td><td>${esc(r.company)}</td>
-        <td>${r.job_url && /^https?:\/\//.test(r.job_url) ? `<a href="${esc(r.job_url)}" target="_blank" rel="noopener noreferrer">${esc(r.role)}</a>` : esc(r.role)}${r.notes ? `<div class="sub">${esc(r.notes)}</div>` : ""}</td>
-        <td><select data-status="${esc(r.id)}" aria-label="Status">${state.statuses.map(s => `<option ${s === r.status ? "selected" : ""}>${s}</option>`).join("")}</select></td>
-        <td class="num">${esc(r.date_found)}</td><td class="num">${esc(r.date_sent || "–")}</td><td class="num">${esc(r.match_score)}</td><td>${esc(r.source)}</td></tr>`).join("")}
-      </tbody></table>` : `<div class="empty">${state.apps.length ? "Nothing matches the filter." : "No applications yet. They appear here after the first run."}</div>`;
-  };
-  const counts = {}; state.apps.forEach(r => counts[r.status] = (counts[r.status] || 0) + 1);
-  $("#main").innerHTML = `<h2>Applications</h2><p class="lead">Everything the agent prepared or sent. Change a status here if you applied yourself (e.g. after solving a CAPTCHA).</p>
-    <div class="card"><div class="row" style="margin-bottom:12px">
-      <select id="filter" style="max-width:200px"><option value="all">All (${state.apps.length})</option>${state.statuses.map(s => `<option value="${s}" ${state.filter === s ? "selected" : ""}>${s} (${counts[s] || 0})</option>`).join("")}</select>
-      <input type="text" id="q" placeholder="Search company or role" style="max-width:280px" value="${esc(state.q)}">
-    </div><div class="tablewrap" id="appsTable"></div></div>`;
-  $("#filter").value = state.filter;
-  $("#filter").addEventListener("change", e => { state.filter = e.target.value; draw(); });
-  $("#q").addEventListener("input", e => { state.q = e.target.value; draw(); });
-  $("#appsTable").addEventListener("change", async e => {
-    const sel = e.target.closest("[data-status]"); if (!sel) return;
-    const row = state.apps.find(x => x.id === sel.dataset.status); const before = row ? row.status : "";
-    const sentLike = ["sent", "interview", "rejected", "offer"];
-    let force = false;
-    if (sentLike.includes(before) && !sentLike.includes(sel.value)) {
-      if (!confirm(`This job was sent${row.date_sent ? " on " + row.date_sent : ""}. Change it to "${sel.value}" and clear the send date? Do this only if it was never really sent.`)) { sel.value = before; return; }
-      force = true;
-    }
-    try { const r = await api("/api/applications/status", { id: sel.dataset.status, status: sel.value, expect: before, force, note: "changed in the control panel" });
-      toast(sel.value === "interview" ? "Good luck! The Prepare tab can make an interview prep." : (r.message || "Saved"));
-      if (row) row.status = sel.value;
-    } catch (err) { sel.value = before; toast(err.message); if (/changed it/.test(err.message)) pages.apps(); }
-  });
-  draw();
-};
+// pages.apps lives in pipeline.js
 
 function md(text) {  // tiny, safe Markdown renderer for run reports (escapes first)
   const inline = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")

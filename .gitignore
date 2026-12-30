@@ -21,3 +21,8 @@ config.tmp
 uploads/
 .env
 .env.tmp
+jobs.json
+jobs.json.*
+applications_meta.json
+applications_meta.tmp
+.panel.log
