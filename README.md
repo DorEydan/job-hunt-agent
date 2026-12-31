@@ -140,7 +140,16 @@ The **Prepare** tab:
   until you close them; `sent` is final (in the panel you can still correct it).
 - **Don't edit `applications.csv` in Excel and save it:** Excel rewrites the dates (2026-01-31 → 31/01/2026), and the
   tracker then refuses to guess and blocks those jobs. Use the control panel, or `tracker.py doctor` to find problems.
-- **Tailoring per job** can be switched off (send your resume as is), and you choose where each job's files go:
+- **Your field** (Profile page): switch field or level and the roles, search terms, seniority rules and the skill
+  list behind the scores follow, after a preview of what changes. Technical roles are covered best; design, product,
+  marketing, sales, HR, finance and support have their own skill lists; for any other profession you keep your own
+  list of skills to look for (Job search page), which the AI can build from your resume.
+- **Schedule:** any days of the week, and up to 6 run times a day: from once a week to several times a day.
+- **Where you work:** remote, hybrid and office-only jobs can each be switched off on the Job search page.
+- **Find more sites** (Sites page, off by default): the agent looks for job boards that fit you and are not in your
+  list, checks them, and adds up to 3 at a time, switched off for you to review or, if you choose, switched on.
+- **Tailoring per job** has three levels: off (send your resume as is), light (only the best-fitting skill line
+  moves to the top) and full (the skill lines and the skills inside them are reordered). You also choose where each job's files go:
   by company › role (recommended), field › company › role, role › company, or one dated folder per job.
 
 ## Docker
@@ -191,7 +200,9 @@ See a full [sample run report](examples/sample-run-report.md) and a [sample appl
 
 ## Engineering highlights
 
-- **Human in the loop by design.** Phase A is automatic; nothing is sent until you approve specific jobs in the chat.
+- **Human in the loop by default.** Phase A is automatic; nothing is sent until you approve specific jobs in the chat.
+  If you prefer, you can tick a one-time agreement on the Applying page and let the agent send the best matches by
+  itself (you set the minimum score and how many per run). Unclear cases still wait for you.
 - **Self-verifying resume edits.** `tailor_resume.py` edits the Word XML directly, only reorders existing skills,
   refuses any skill not already on the resume, and checks that the text of every other paragraph is unchanged
   before writing.
@@ -259,7 +270,7 @@ get their defaults automatically, so an older `config.json` keeps working.
 | **Profile** | Contact details used in forms and emails (incl. portfolio site); the language of run reports |
 | **Job search** | Target roles; search terms in English and your local language; max years of experience; words that disqualify a title; job types (full-time, part-time, student, internship, contract, freelance); keywords a job must mention or must not mention; companies to never apply to; search location, cities, maximum travel distance, remote/hybrid; how many days back to look; max jobs per run; minimum match score; re-apply and re-offer windows |
 | **Sites** | Switch each site on or off, reorder them (the agent searches in this order), edit how each one is searched and applied to, or add new ones: 17 ready-made sites (LinkedIn, Indeed, Glassdoor, Wellfound, Built In, Welcome to the Jungle, Remote OK, We Work Remotely, Hacker News "Who is hiring", company ATS pages, Gemini search, Telegram, Facebook groups, and Israeli boards) local boards for 12 countries, or any custom site. Search links take `{query}`, `{location}`, `{days}` and `{seconds}` |
-| **Resumes** | One or more resume versions (e.g. `devops`, `fullstack`) and which jobs each is for; tailoring on/off and the folder layout; the skills heading; the name of the sent PDF; a test export |
+| **Resumes** | One or more resume versions (e.g. `devops`, `fullstack`) and which jobs each is for; the tailoring level (off, light, full) and the folder layout; the skills heading; the name of the sent PDF; a test export |
 | **Resume builder** | Build or redesign a resume in 8 templates (see above) |
 | **Applying** | Re-apply window and ghost-job handling; which ways of applying are allowed (quick apply, job-board send-CV, company forms, email, social messages); whether to paste the cover note into optional fields; notifications; screening answers; cover notes per language |
 | **AI** | Provider, model, key (saved in `.env`), connection test |
@@ -267,7 +278,7 @@ get their defaults automatically, so an older `config.json` keeps working.
 | **Prepare** | Interview prep per application; course search per skill; learning platforms and free-only |
 | **Schedule** | Days and time (presets: 3× a week, 2× a week, workdays, daily). It generates the exact text to paste into Claude Code to create or update the scheduled task, and warns if the look-back window is shorter than the gap between runs |
 
-Fixed on purpose: nothing is sent without your approval, and the agent never solves CAPTCHAs, creates accounts or
+Fixed on purpose: nothing is sent without your approval (given per job in the chat, or once as the automatic-sending agreement), and the agent never solves CAPTCHAs, creates accounts or
 types passwords. New sites the agent discovers are added switched off, for you to review.
 
 ## Command line

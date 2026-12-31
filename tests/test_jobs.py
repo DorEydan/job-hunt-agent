@@ -101,7 +101,50 @@ class SkillMatching(unittest.TestCase):
         self.assertFalse(any("No prior Kubernetes" in line for line in lines))  # said it is not needed
 
 
+class Fields(unittest.TestCase):
+    def test_skill_pool_follows_the_field(self):
+        tech = scoring.skill_pool("software")
+        self.assertIn("AWS", tech)                                    # technical fields share one list
+        self.assertNotIn("Recruiting", tech)
+        hr = scoring.skill_pool("hr")
+        self.assertIn("Recruiting", hr)
+        self.assertNotIn("Kubernetes", hr)
+        self.assertEqual(scoring.skill_pool("other"), [])             # no list for it: only the candidate's own
+        self.assertEqual(scoring.skill_pool("other", ["Phlebotomy", " ", 7]), ["Phlebotomy"])
+        self.assertEqual(scoring.skill_pool("software", ["Rust"])[0], "Rust")
+        self.assertGreater(len(scoring.skill_pool(None)), len(tech))  # nothing chosen yet: every list
+        for name, items in scoring.KNOWN.items():
+            self.assertEqual(len(items), len({i.lower() for i in items}), name)
+
+    def test_a_non_tech_posting_is_scored_with_its_own_skills(self):
+        posting = "Requirements:\n- 1 year of recruiting experience\n- Sourcing on LinkedIn Recruiter\n- Workday\n- Kubernetes is not needed"
+        c = cfg(field="hr", target_roles=["Junior Recruiter"])
+        r = scoring.score(job(title="Junior Recruiter", description=posting), c, {"Skills": ["Recruiting", "Sourcing"]}, TODAY)
+        self.assertEqual(r["filtered"], "")
+        self.assertIn("Recruiting", r["matched"])
+        self.assertIn("Workday", r["missing"])
+        self.assertNotIn("Kubernetes", r["missing"])
+
+    def test_own_skills_list_for_any_profession(self):
+        posting = "Requirements:\n- Phlebotomy certificate\n- Experience with Epic\n- Excel"
+        c = cfg(field="other", target_roles=["Nurse"], extra_skills=["Phlebotomy", "Epic"])
+        r = scoring.score(job(title="Nurse", description=posting), c, {"Skills": ["Phlebotomy"]}, TODAY)
+        self.assertIn("Phlebotomy", r["matched"])
+        self.assertIn("Epic", r["missing"])
+        self.assertNotIn("Excel", r["missing"])                       # not on the candidate's list, so not looked for
+
+
 class Scoring(unittest.TestCase):
+    def test_office_only_jobs_can_be_switched_off(self):
+        office = job(description=POSTING + "\nThis is an on-site role, five days a week in our office.")
+        self.assertEqual(scoring.score(office, cfg(), SKILLS, TODAY)["filtered"], "")
+        c = cfg()
+        c["locations"]["accept_onsite"] = False
+        self.assertIn("on-site", scoring.score(office, c, SKILLS, TODAY)["filtered"])
+        self.assertEqual(scoring.score(job(), c, SKILLS, TODAY)["filtered"], "")     # the posting does not say
+        hybrid = job(description=POSTING + "\nHybrid: two days on-site.")
+        self.assertEqual(scoring.score(hybrid, c, SKILLS, TODAY)["filtered"], "")
+
     def test_score_and_lists(self):
         r = scoring.score(job(), cfg(), SKILLS, TODAY)
         self.assertEqual(r["filtered"], "")

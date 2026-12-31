@@ -32,13 +32,31 @@ KNOWN = {
            "VMware", "Linux", "PowerShell", "Intune", "ITIL"],
     "security": ["SIEM", "Splunk", "SOC", "Incident response", "Firewalls", "Networking", "Linux", "Python",
                  "Vulnerability management", "IAM", "OWASP"],
-    "design": ["Figma", "Sketch", "Adobe XD", "Prototyping", "User research", "Wireframing", "Design systems",
-               "Usability testing", "Accessibility"],
-    "product": ["Jira", "Roadmap", "A/B testing", "Analytics", "SQL", "Agile", "Scrum", "User stories", "KPIs"],
-    "marketing": ["SEO", "SEM", "Google Ads", "Google Analytics", "Meta Ads", "Content marketing", "Email marketing",
-                  "HubSpot", "Copywriting", "Social media", "CRM"],
-    "sales": ["CRM", "Salesforce", "HubSpot", "Lead generation", "Cold calling", "Negotiation", "B2B", "SaaS"],
+    "design": ["Figma", "Sketch", "Adobe XD", "Photoshop", "Illustrator", "InDesign", "After Effects", "Prototyping",
+               "User research", "Wireframing", "Design systems", "Usability testing", "Accessibility",
+               "Interaction design", "Information architecture", "Motion design", "Webflow", "Framer"],
+    "product": ["Jira", "Confluence", "Roadmap", "A/B testing", "Analytics", "SQL", "Agile", "Scrum", "Kanban",
+                "User stories", "KPIs", "OKRs", "PRD", "User research", "Go-to-market", "Mixpanel", "Amplitude",
+                "Stakeholder management", "Backlog"],
+    "marketing": ["SEO", "SEM", "PPC", "Google Ads", "Google Analytics", "Meta Ads", "LinkedIn Ads",
+                  "Content marketing", "Email marketing", "Marketing automation", "HubSpot", "Marketo", "Mailchimp",
+                  "Copywriting", "Social media", "CRM", "WordPress", "Canva", "Lead generation"],
+    "sales": ["CRM", "Salesforce", "HubSpot", "Lead generation", "Prospecting", "Cold calling", "Outbound",
+              "Negotiation", "B2B", "B2C", "SaaS", "Pipeline management", "Account management", "Forecasting",
+              "Customer success", "Upselling", "Renewals", "LinkedIn Sales Navigator"],
+    "hr": ["Recruiting", "Sourcing", "Talent acquisition", "ATS", "Greenhouse", "Workday", "LinkedIn Recruiter",
+           "Onboarding", "Employee relations", "Employer branding", "HRIS", "BambooHR", "HiBob", "Payroll",
+           "Performance management", "Labor law"],
+    "finance": ["Excel", "Accounting", "Bookkeeping", "Payroll", "Financial reporting", "Financial modeling",
+                "Budgeting", "Forecasting", "Accounts payable", "Accounts receivable", "Reconciliation", "Tax", "VAT",
+                "Audit", "IFRS", "GAAP", "SAP", "Priority", "NetSuite", "QuickBooks", "Xero", "ERP", "CPA", "SQL",
+                "Power BI"],
+    "support": ["Zendesk", "Intercom", "Freshdesk", "Salesforce", "Jira", "Ticketing", "Customer service",
+                "Technical support", "Troubleshooting", "SLA", "Knowledge base", "Live chat", "Excel",
+                "Process improvement", "Logistics", "Scheduling", "Vendor management", "CRM", "SQL"],
 }
+TECH_FIELDS = ("software", "devops", "data", "qa", "it", "security")
+MAX_EXTRA_SKILLS = 60
 
 # Other ways postings write the same skill. Keys and values are compared in lower case.
 ALIASES = {
@@ -80,7 +98,8 @@ ALIASES = {
 
 # Names that are also everyday words: matched only with their capital letter ("Spring Boot", not "spring 2026").
 CAPITALIZED = {"spring", "swift", "spark", "chef", "puppet", "express", "flask", "rust", "ruby", "react", "looker",
-               "sketch", "content", "analytics", "roadmap", "negotiation", "statistics", "networking", "accessibility"}
+               "sketch", "content", "analytics", "roadmap", "negotiation", "statistics", "networking", "accessibility",
+               "priority", "framer", "illustrator"}
 # And the shortest ones only inside a list of technologies ("Python, Go and Rust"), never "go to market".
 LIST_ONLY = {"go", "r", "c"}
 
@@ -339,6 +358,8 @@ def filter_reason(job, req, cfg):
     is_remote = job.get("remote") is True or req["place"] == "remote"
     if is_remote and loc.get("accept_remote") is False and not any(h in place for h in here):
         return "remote (switched off)"
+    if req["place"] == "onsite" and not is_remote and loc.get("accept_onsite") is False:
+        return "on-site only (switched off)"
     if not is_remote and place and here and not any(h in place for h in here):
         return f"location: {job.get('location', '')[:40]}"
     return ""
@@ -356,18 +377,30 @@ def freshness(posted, today=None):
     return v, "posted today" if days <= 0 else f"posted {days} day{'s' if days != 1 else ''} ago"
 
 
-def skills_asked(lines, resume_skills, field, resume_text=""):
+def skill_pool(field, extra_skills=()):
+    """The skills to look for in a posting beyond the resume's own. The technical fields share one list (a developer
+    posting asks for AWS too); any other known field has its own; the candidate's own list (extra_skills) is always
+    added. A field we have no list for ("other") uses only the candidate's list, and no field at all means every list."""
+    own = [s.strip() for s in extra_skills or () if isinstance(s, str) and s.strip()][:MAX_EXTRA_SKILLS]
+    if field in TECH_FIELDS:
+        fields = TECH_FIELDS
+    elif field in KNOWN:
+        fields = (field,)
+    elif field and (field == "other" or own):
+        fields = ()
+    else:
+        fields = tuple(KNOWN)
+    return list(dict.fromkeys(own + [k for f in fields for k in KNOWN[f]]))
+
+
+def skills_asked(lines, resume_skills, field, resume_text="", extra_skills=()):
     """{skill: (weight, have)} for every skill the posting names. weight: 1 in a requirements section, 0.7 in the
     body, 0.35 when it is nice-to-have. have: it is on the resume (a skill line, or anywhere in its text).
     In an "A, B or C" line, one that the candidate has covers the others."""
     have_all = set()
     for s in resume_skills:
         have_all |= variants(s)
-    # Skills to look for beyond the resume's own: the candidate's field. The technical fields share one list (a
-    # developer posting asks for AWS too); with no known field, every list.
-    tech = ("software", "devops", "data", "qa", "it", "security")
-    fields = tech if field in tech else (field,) if field in KNOWN else tuple(KNOWN)
-    pool = list(dict.fromkeys(k for f in fields for k in KNOWN.get(f, [])))
+    pool = skill_pool(field, extra_skills)
     extra = [k for k in pool if not (variants(k) & have_all)]
     in_resume = {k for k in extra if resume_text and count(k, resume_text)}
     found = {}
@@ -405,7 +438,7 @@ def score(job, cfg, skills, today=None, resume_text=""):
     title, text = job.get("title", ""), job.get("description", "") or ""
     req = requirements(title, text, job.get("location", ""))
     flat = list(dict.fromkeys(i for items in skills.values() for i in items))
-    found = skills_asked([(title, "must")] + req["lines"], flat, cfg.get("field"), resume_text)
+    found = skills_asked([(title, "must")] + req["lines"], flat, cfg.get("field"), resume_text, cfg.get("extra_skills"))
     matched = [s for s, (w, h) in found.items() if h]
     missing = [s for s, (w, h) in found.items() if not h and w >= 0.7]
     missing_nice = [s for s, (w, h) in found.items() if not h and w < 0.7]

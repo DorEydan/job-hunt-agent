@@ -101,7 +101,7 @@ function inspectorHtml(j) {
     </div>
     <div id="prepMsg" class="msg"></div>
     ${kitHtml(j)}
-    <div class="verdict"><span class="score big ${tier(j.score || 0)}">${j.score ?? "–"}</span><p>${esc(j.verdict || "")}${j.capped ? " The score is capped because it asks for more experience than your limit." : ""}</p></div>
+    <div class="verdict"><span class="score big ${tier(j.score || 0)}">${j.score ?? "–"}</span><p>${esc(j.verdict || "")}${j.capped ? ((j.flags || []).some(f => /^asks \d/.test(f)) ? " The score is capped because it asks for more experience than your limit." : " The score is capped because the posting says too little to judge by.") : ""}</p></div>
     ${j.parts ? fitStrip(j.parts) : ""}
     <div class="skillrows">
       ${(j.matched || []).length ? `<div><span class="sub">On your resume</span><span class="chips">${j.matched.map(s => `<i class="chip hit">${esc(s)}</i>`).join("")}</span></div>` : ""}

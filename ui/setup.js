@@ -12,6 +12,9 @@ const FIELDS = {
   product: { label: "Product / Project management", titles: ["Product Manager", "Project Manager", "Product Owner"] },
   marketing: { label: "Marketing / Content / SEO", titles: ["Digital Marketing Specialist", "Content Writer", "SEO Specialist"] },
   sales: { label: "Sales / Customer success", titles: ["Sales Representative", "Customer Success Manager", "Account Manager"] },
+  hr: { label: "HR / Recruiting", titles: ["Recruiter", "Talent Acquisition Specialist", "HR Generalist", "HR Coordinator"] },
+  finance: { label: "Finance / Accounting", titles: ["Accountant", "Bookkeeper", "Financial Analyst", "Payroll Specialist"] },
+  support: { label: "Customer support / Operations", titles: ["Customer Support Specialist", "Technical Support Engineer", "Operations Coordinator", "Office Manager"] },
   other: { label: "Something else", titles: [] },
 };
 const LEVELS = {
@@ -87,7 +90,12 @@ const FIELD_GUIDES = {
              ["SJSU Career Center: career guides", "https://careercenter.sjsu.edu/resources/career-guides/"]],
 };
 const FIELD_GUIDE_GROUP = { software: "tech", devops: "tech", data: "tech", qa: "tech", it: "tech", security: "tech",
-  marketing: "marketing", design: "design", product: "business", sales: "business", other: "business" };
+  marketing: "marketing", design: "design", product: "business", sales: "business", hr: "business", finance: "business",
+  support: "business", other: "business" };
+// How well the app knows each field: "full" = skill list + job sources built for it; "partial" = skill list, but the
+// public job sources are mostly technology companies; anything else relies on the candidate's own skills list.
+const FIELD_SUPPORT = { software: "full", devops: "full", data: "full", qa: "full", it: "full", security: "full",
+  design: "partial", product: "partial", marketing: "partial", sales: "partial", hr: "partial", finance: "partial", support: "partial" };
 function guidesCard() {
   const g = [...(FIELD_GUIDES[FIELD_GUIDE_GROUP[get("field")] || "business"] || []), OOH,
     ["Our job search guide", "https://github.com/DorEydan/job-hunt-agent/blob/main/docs/JOB_SEARCH_GUIDE.md"], ["Our resume guide", "https://github.com/DorEydan/job-hunt-agent/blob/main/docs/RESUME_GUIDE.md"],
@@ -117,6 +125,21 @@ function recommendedSites() {
   const ids = [...GLOBAL_SITES, ...c.sites];
   if (get("locations.accept_remote")) REMOTE_SITES.forEach(x => ids.includes(x) || ids.push(x));
   return ids;
+}
+// The sample settings are written for a developer near Tel Aviv. What is still the untouched sample and does not fit
+// this person is cleared, so nobody ends up searching with someone else's cities or Hebrew developer terms.
+const SAMPLE_CITIES = ["Tel Aviv", "Ramat Gan", "Herzliya", "Petah Tikva"];
+const SAMPLE_NOTE = { en: ["I'm a developer with hands-on experience in {top_skills}", "I have hands-on experience in {top_skills}"],
+  he: ["אני מפתח Full-Stack עם ניסיון ב-{top_skills}", "יש לי ניסיון ב-{top_skills}"] };
+function tidyDefaults() {
+  const pref = get("locations.preferred") || []; const city = (get("candidate.city") || "").split(",")[0].trim().toLowerCase();
+  const untouched = pref.length === SAMPLE_CITIES.length && pref.every((c, i) => c === SAMPLE_CITIES[i]);
+  if (untouched && city && !SAMPLE_CITIES.some(c => c.toLowerCase() === city)) set("locations", { ...(get("locations") || {}), preferred: [] });
+  if (FIELD_SUPPORT[get("field")] !== "full") {      // not a technical field: the note should not say "developer"
+    const note = { ...(get("cover_note") || {}) }; let changed = false;
+    for (const [lang, [from, to]] of Object.entries(SAMPLE_NOTE)) if ((note[lang] || "").includes(from)) { note[lang] = note[lang].replace(from, to); changed = true; }
+    if (changed) set("cover_note", note);
+  }
 }
 function generateSearch() {  // roles, search terms and seniority from the field + level
   const f = FIELDS[get("field")] || FIELDS.other; const lv = LEVELS[get("experience_level")] || LEVELS.junior;
@@ -163,7 +186,7 @@ steps.work = () => {
   const f = get("field"), lv = get("experience_level");
   return `<div class="card"><h3>What kind of job?</h3><div class="opts">${Object.entries(FIELDS).map(([k, v]) => radio("w_field", k, v.label, f === k)).join("")}</div></div>
   <div class="card"><h3>Your level</h3><div class="opts">${Object.entries(LEVELS).map(([k, v]) => radio("w_level", k, v.label, lv === k)).join("")}</div></div>
-  <div class="card"><h3>Job titles and search terms</h3><p class="sub" style="margin-top:-6px">Filled in from your choices. Edit freely, one per line.</p><div class="grid">
+  <div class="card"><h3>Job titles and search terms</h3><p class="sub" style="margin-top:-6px">${(FIELDS[f] || FIELDS.other).titles.length ? "Filled in from your choices. Edit freely, one per line." : "There is no ready-made list for your profession, so write the job titles you are looking for, one per line, and the words you would type into a job site. Later, on the Job search page, add the skills that matter in your work so the scores mean something."}</p><div class="grid">
     ${field("target_roles", "Job titles you want", { type: "lines" })}
     ${field("search_terms_en", "Search terms (English)", { type: "lines" })}
     ${field("search_terms_local", "Search terms in the local language", { type: "lines", hint: COUNTRIES[get("country")]?.lang && COUNTRIES[get("country")].lang !== "English" ? `Optional, in ${esc(COUNTRIES[get("country")].lang)}. Local boards find more with local terms.` : "Optional." })}
@@ -182,7 +205,7 @@ steps.location = () => {
       ${field("locations.preferred", "Preferred cities (optional)", { type: "lines", hint: "Jobs here rank higher." })}
     </div></div>
   <div class="card"><h3>Work setup</h3>
-    ${field("locations.accept_remote", "Remote jobs are OK", { type: "bool" })}${field("locations.accept_hybrid", "Hybrid jobs are OK", { type: "bool" })}
+    ${field("locations.accept_remote", "Remote jobs are OK", { type: "bool" })}${field("locations.accept_hybrid", "Hybrid jobs are OK", { type: "bool" })}${field("locations.accept_onsite", "Office-only (on-site) jobs are OK", { type: "bool" })}
     <div><label class="check"><input type="checkbox" id="w_reloc" ${get("screening_answers.willing_to_relocate") === "yes" ? "checked" : ""}> I'm willing to relocate for the right job</label></div>
   </div>${navButtons()}`;
 };
@@ -231,7 +254,7 @@ steps.applying = () => `${tailoringCard()}${reapplyCard()}<div class="card"><h3>
     ${field("screening_answers.degree_status", "Degree", { ph: "e.g. BSc Computer Science, completed" })}
   </div></div>
   <div class="card">${field("cover_note_in_forms", "Paste the cover letter / note into optional fields", { type: "bool" })}${field("notifications", "Notify me when a run finds jobs", { type: "bool" })}
-    <div class="check sub">✓ Always on: nothing is sent until you approve it.</div></div>${navButtons()}`;
+    <div class="check sub">✓ Nothing is sent until you approve it. (You can allow automatic sending later, on the Applying page.)</div></div>${navButtons()}`;
 
 steps.schedule = () => {
   const sch = get("schedule") || {}; const info = scheduleInfo();
@@ -242,7 +265,7 @@ steps.schedule = () => {
     </div>
     <div class="row" style="margin-top:12px" id="dayPick">${DAYS.map(([k, l]) => `<label class="daychip"><input type="checkbox" value="${k}" ${(sch.days || []).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div>
     <div class="row" style="margin-top:12px"><label for="w_time" style="margin:0">Time</label><input type="time" id="w_time" value="${esc(sch.time || "09:00")}" style="max-width:140px">
-      <span class="sub">Each run looks back ${info.maxGap} day${info.maxGap === 1 ? "" : "s"}, the longest gap between runs.</span></div>
+      <span class="sub">More than one run a day can be set later on the Schedule page. Each run looks back ${info.maxGap} day${info.maxGap === 1 ? "" : "s"}, the longest gap between runs.</span></div>
     <div class="grid" style="margin-top:12px">${field("max_new_jobs_per_run", "Max new jobs per run", { type: "int", hint: "Fewer per run = quicker to review. Daily: 5–8 is plenty." })}</div>
   </div>${navButtons()}`;
 };
@@ -264,7 +287,8 @@ steps.finish = () => {
   <div class="card"><h3>After you finish</h3><ol class="steps">
     <li>On the Schedule tab, copy the prompt into Claude Code to create the scheduled runs.</li>
     <li>Keep Chrome open with the Claude in Chrome extension, signed in to the “sign-in” sites.</li>
-    <li>After each run you get a list of jobs. Reply e.g. <i>send 1,3</i>. Nothing is sent before that.</li></ol></div>
+    <li>After each run you get a list of jobs. Reply e.g. <i>send 1,3</i>. Nothing is sent before that.</li></ol>
+    <p class="sub">No agent tool? You can start right away: open <b>Find jobs</b> and press <b>Search now</b>.</p></div>
   ${navButtons("Save and finish")}`;
 };
 
@@ -293,7 +317,8 @@ function applyProfile(p) {  // fill only empty or example values; returns the li
     if (head && head.length <= 50) {
       const pre = (LEVELS[get("experience_level")] || {}).prefix;
       const title = pre && !new RegExp("\\b" + pre + "\\b", "i").test(head) ? pre + " " + head : head;
-      if (!get("target_roles").some(r => r.toLowerCase() === title.toLowerCase())) {
+      const same = (a, b) => a.toLowerCase().replace(/[\s-]+/g, "") === b.toLowerCase().replace(/[\s-]+/g, "");  // Full-Stack = Full Stack
+      if (!get("target_roles").some(r => same(r, title))) {
         set("target_roles", [title, ...get("target_roles")]); set("search_terms_en", [title.toLowerCase(), ...get("search_terms_en")]);
       }
     }
@@ -315,7 +340,15 @@ async function upload(kind, file) {
 function validateStep() {
   if (at("you")) {
     if (!(get("candidate.full_name") || "").trim() || /Your Name/.test(get("candidate.full_name"))) return "Enter your name.";
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(get("candidate.email") || "") || /@example\.com$/.test(get("candidate.email"))) return "Enter your email.";
+    if (/@example\.com$/.test(get("candidate.email") || "")) return "That is the sample email. Replace it with your own.";
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(get("candidate.email") || "")) return "Enter your email, like name@mail.com.";
+    const phone = (get("candidate.phone") || "").trim();
+    if (phone && (!/^[0-9+()\-. ]{7,25}$/.test(phone) || phone.replace(/\D/g, "").length < 7)) return "The phone number should be digits (spaces, + and - are fine). Leave it empty if you prefer.";
+    for (const [k, label] of [["linkedin", "LinkedIn"], ["github", "GitHub"], ["portfolio", "portfolio"]]) {
+      const v = (get("candidate." + k) || "").trim();
+      if (v && !/^https?:\/\/[^\s<>"']{4,300}$/.test(v)) return `The ${label} address should start with https://, or be left empty.`;
+    }
+    tidyDefaults();
   }
   if (at("work") && !(get("target_roles") || []).length) return "Add at least one job title.";
   if (at("sites") && !wiz.picked.size) return "Pick at least one site.";
@@ -339,7 +372,7 @@ async function finish() {
   if (r.problems) throw new Error("Not saved:\n" + r.problems.join("\n"));
   state.saved = JSON.stringify(state.cfg); state.exists = true; state.wizard = false; wiz.step = 0;
   document.body.classList.remove("wizard"); toast("All set");
-  go("automate");
+  go("home");
 }
 
 pages.setup = () => {
@@ -357,7 +390,7 @@ pages.setup = () => {
   if (at("schedule")) {
     const setDays = days => set("schedule", { ...(get("schedule") || {}), days });
     $("#dayPick").addEventListener("change", () => { setDays([...$("#dayPick").querySelectorAll("input:checked")].map(i => i.value)); render(); });
-    $("#w_time").addEventListener("change", e => set("schedule", { ...(get("schedule") || {}), time: e.target.value }));
+    $("#w_time").addEventListener("change", e => set("schedule", { ...(get("schedule") || {}), time: e.target.value, times: [e.target.value] }));
   }
   if (at("resume")) {
     $("#w_resume").addEventListener("change", async e => {
@@ -376,7 +409,11 @@ pages.setup = () => {
 document.addEventListener("change", e => {
   if (!state.wizard) return;
   const t = e.target;
-  if (t.name === "w_field") { set("field", t.value); generateSearch(); render(); }
+  if (t.name === "w_field") {
+    const tech = k => FIELD_SUPPORT[k] === "full";
+    if (!(tech(get("field")) && tech(t.value))) set("search_terms_local", []);   // they were written for the other field
+    set("field", t.value); generateSearch(); tidyDefaults(); render();
+  }
   if (t.name === "w_level") { set("experience_level", t.value); generateSearch(); render(); }
   if (t.name === "w_km") { set("locations.max_commute_km", +t.value); render(); }
   if (t.name === "w_freq") {
