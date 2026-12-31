@@ -78,7 +78,7 @@ pages.manual = async () => {
     <div id="mOut" style="margin-top:12px"></div></div>`;
   const body = () => ({ company: $("#mCompany").value, role: $("#mRole").value, url: $("#mUrl").value.trim(), posting: $("#mPosting").value, use_ai: !!($("#mAi") && $("#mAi").checked) });
   const show = (html) => { $("#mOut").innerHTML = html; };
-  const resHtml = r => `<div class="msg ${r.score >= 6 ? "ok" : "warn"}">Fit ${r.score}/10${r.ai_used ? " (AI)" : " (keywords)"}${r.reason ? ": " + esc(r.reason) : ""}</div>
+  const resHtml = r => `<div class="msg ${r.score >= 6 ? "ok" : "warn"}">Match ${r.score * 10} out of 100${r.ai_used ? " (AI)" : " (keywords)"}${r.reason ? ": " + esc(r.reason) : ""}</div>
     <p class="sub"><b>Your skills it asks for:</b> ${esc((r.matched || []).join(", ") || "none found")}</p>
     <p class="sub"><b>It asks for, not on your resume:</b> ${esc((r.gaps || []).join(", ") || "nothing obvious")}. Add them only if true; the Prepare tab finds courses.</p>`;
   $("#mMatch").addEventListener("click", async e => {

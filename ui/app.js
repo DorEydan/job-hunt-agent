@@ -63,11 +63,11 @@ function autoSendCard() {
     ${a.agreed && a.agreed_on ? `<div class="hint">You agreed on ${esc(a.agreed_on)}. Untick to take it back.</div>` : ""}
     <label class="check" style="margin-top:10px"><input type="checkbox" id="autoOn" ${autoSendOn() ? "checked" : ""} ${a.agreed ? "" : "disabled"}> <span><b>Send automatically</b>${a.agreed ? "" : ` <span class="sub">(tick the agreement first)</span>`}</span></label>
     <div class="grid" style="margin-top:10px${a.agreed ? "" : ";opacity:.5"}">
-      ${field("auto_send.min_score", "Only jobs that score at least (1–10)", { type: "int" })}
+      ${scoreField("auto_send.min_score", "Only jobs that score at least (10–100)", "", 8)}
       ${field("auto_send.max_per_run", "At most this many per run", { type: "int" })}
     </div>
     <div class="hint">Jobs under that score, and anything unclear, still wait for you: a form question with no saved answer, a job that looks suspicious or keeps being reposted, a CAPTCHA, a site that wants a new account. Every sent job is listed in the run report.</div>
-    <div class="check sub" style="margin-top:10px"><span class="dot ${autoSendOn() ? "warn" : "na"}" style="width:16px;height:16px;font-size:10px">${autoSendOn() ? "!" : "–"}</span> ${autoSendOn() ? `On: jobs that score ${esc(a.min_score ?? 8)} or more are sent without asking, up to ${esc(a.max_per_run ?? 5)} per run.` : "Off: nothing is sent until you approve it in the chat."}</div>
+    <div class="check sub" style="margin-top:10px"><span class="dot ${autoSendOn() ? "warn" : "na"}" style="width:16px;height:16px;font-size:10px">${autoSendOn() ? "!" : "–"}</span> ${autoSendOn() ? `On: jobs that score ${esc((a.min_score ?? 8) * 10)} or more are sent without asking, up to ${esc(a.max_per_run ?? 5)} per run.` : "Off: nothing is sent until you approve it in the chat."}</div>
   </div>`;
 }
 document.addEventListener("change", e => {
@@ -137,6 +137,23 @@ function set(path, val) {
   ks.slice(0, -1).forEach(k => { if (typeof o[k] !== "object" || o[k] === null) o[k] = {}; o = o[k]; });
   o[ks.at(-1)] = val; updateSavebar();
 }
+// A score the agent keeps as 1–10, shown and typed out of 100 like every other score in the panel.
+function scoreField(path, label, hint, fallback) {
+  const id = "f_" + path.replace(/\W/g, "_"); const v = Number(get(path)) || fallback;
+  return `<div><label for="${id}">${label}</label><input id="${id}" type="number" min="10" max="100" step="10" data-score10="${path}" value="${v * 10}">${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
+}
+document.addEventListener("change", e => {
+  const el = e.target; if (!el.dataset || !el.dataset.score10) return;
+  const ten = Math.min(10, Math.max(1, Math.round((parseInt(el.value, 10) || 0) / 10)));
+  set(el.dataset.score10, ten); el.value = ten * 10; updateSavebar();
+  if (el.dataset.score10.startsWith("auto_send.")) render();
+});
+const QUESTION_WORDS = { ils: "(ILS)", usd: "(USD)", eur: "(EUR)", gbp: "(GBP)", dev: "development", israel: "Israel", us: "US", usa: "USA", uk: "UK", eu: "EU", linkedin: "LinkedIn", github: "GitHub", gpa: "GPA", id: "ID" };
+function questionLabel(key) {  // "salary_expectation_ils_monthly" → "Salary expectation (ILS) monthly"
+  const words = String(key).trim().split(/[_\s]+/).filter(Boolean).map(w => QUESTION_WORDS[w.toLowerCase()] || w);
+  const text = words.join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 function field(path, label, opts = {}) {
   const v = get(path); const id = "f_" + path.replace(/\W/g, "_");
   if (opts.type === "lines") return `<div><label for="${id}">${label}</label><textarea id="${id}" data-path="${path}" data-kind="lines" dir="auto">${esc(lines(v))}</textarea>${opts.hint ? `<div class="hint">${opts.hint}</div>` : ""}</div>`;
@@ -163,8 +180,9 @@ function kvEditor(objPath, keyLabel, valLabel, opts = {}) {
   return `<div data-kv="${objPath}">
     <div class="kv sub"><span>${keyLabel}</span><span>${valLabel}</span><span></span></div>
     ${rows.map(([k, v], i) => `<div class="kv">
-      <input type="text" data-kvkey="${i}" value="${esc(k)}" aria-label="${keyLabel}" dir="auto">
-      ${opts.multiline ? `<textarea data-kvval="${i}" aria-label="${valLabel}" dir="auto">${esc(v)}</textarea>` : `<input type="text" data-kvval="${i}" value="${esc(v)}" aria-label="${valLabel}" dir="auto" placeholder="${esc(typeof opts.ph === "function" ? opts.ph(k) : opts.ph || "")}">`}
+      ${opts.readable && k ? `<span class="kvq" title="Saved as: ${esc(k)}">${esc(questionLabel(k))}<input type="hidden" data-kvkey="${i}" value="${esc(k)}"></span>`
+        : `<input type="text" data-kvkey="${i}" value="${esc(k)}" aria-label="${keyLabel}" dir="auto" placeholder="${esc(opts.keyPh || "")}">`}
+      ${opts.multiline ? `<textarea data-kvval="${i}" aria-label="${valLabel}" dir="auto">${esc(v)}</textarea>` : `<input type="text" data-kvval="${i}" value="${esc(v)}" aria-label="${opts.readable && k ? esc(questionLabel(k)) : valLabel}" dir="auto" placeholder="${esc(typeof opts.ph === "function" ? opts.ph(k) : opts.ph || "")}">`}
       <button class="icon-btn" data-kvdel="${i}" title="Remove">×</button></div>`).join("")}
     <button class="btn" data-kvadd>+ Add</button></div>`;
 }
@@ -414,7 +432,7 @@ pages.search = () => {
   <div class="card"><h3>Limits</h3><div class="grid">
     ${field("search_window_days", "Look at postings from the last (days)", { type: "int", hint: "Match it to the longest gap between runs (see Schedule)." })}
     ${field("max_new_jobs_per_run", "Max new jobs per run", { type: "int" })}
-    ${field("min_match_score", "Minimum match score for the agent (1–10)", { type: "int", hint: "The agent scores 1–10; the panel shows the same score out of 100, so 7 here is 70 there." })}
+    ${scoreField("min_match_score", "Minimum match score for the agent (10–100)", "Out of 100, like the scores in Find jobs. In steps of 10.", 6)}
   </div></div>`;
 };
 
@@ -470,8 +488,8 @@ pages.answers = () => {
     ${field("notifications", "Notify me when a run finds jobs", { type: "bool" })}
   </div>
   <div class="card"><h3>Screening answers</h3>
-    ${kvEditor("screening_answers", "Question (short key)", "Your answer", { ph: answerExample })}
-    ${missingUsualQuestions().length ? `<div class="row" style="margin-top:10px"><button class="btn" data-help="questions">Add the usual questions</button><span class="sub">${esc(missingUsualQuestions().join(", "))}</span></div>` : ""}
+    ${kvEditor("screening_answers", "Question", "Your answer", { ph: answerExample, readable: true, keyPh: "A new question, e.g. driving licence" })}
+    ${missingUsualQuestions().length ? `<div class="row" style="margin-top:10px"><button class="btn" data-help="questions">Add the usual questions</button><span class="sub">${esc(missingUsualQuestions().map(questionLabel).join(", "))}</span></div>` : ""}
     <div class="hint">Forms ask these most often. The answers are facts about you, so only you fill them in. Empty = the agent will ask you.</div>
   </div>
   <div class="card"><h3>Cover notes</h3><p class="sub" style="margin-top:-6px">How to write them: <a href="https://github.com/DorEydan/job-hunt-agent/blob/main/docs/COVER_LETTER_GUIDE.md" target="_blank" rel="noopener noreferrer">cover letter guide</a>.</p>
