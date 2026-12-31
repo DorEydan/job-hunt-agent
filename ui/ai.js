@@ -15,9 +15,20 @@ pages.ai = async () => {
   $("#main").innerHTML = `<h2>AI</h2><p class="lead">Optional. Pick any AI for the panel's smart features, or none: everything that can work without AI does.</p>
   <div class="card"><h3>Which AI?</h3><div class="opts">${P.map(p => `<label class="opt ${p.id === cur.id ? "on" : ""}"><input type="radio" name="aiprov" value="${p.id}" ${p.id === cur.id ? "checked" : ""}>
       <span><b>${esc(p.label)}</b>${p.local ? ` <span class="pill">on this computer</span>` : ""}</span></label>`).join("")}</div></div>
+  <div class="card"><h3>No paid AI? Three ways that cost nothing</h3>
+    <p class="sub" style="margin-top:-6px">Free plans have daily limits and change over time, so check the provider's page. They are plenty for this panel.</p>
+    <div class="freeai">
+      <div><b>Google Gemini, free key</b><p>Sign in with a Google account at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> and create a key. No payment card needed. On the free plan Google may use what you send to improve its products, and people may review it.</p>
+        <button class="btn" data-freeai="gemini">Use Gemini</button></div>
+      <div><b>Groq, free key</b><p>Sign up at <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com/keys</a> and create a key. No payment card needed. When the free limit is reached it answers “too many requests” until it resets.</p>
+        <button class="btn" data-freeai="groq">Use Groq</button></div>
+      <div><b>A model on your own computer</b><p>Install <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Ollama</a> and download a model in it. No key, no limits, and nothing leaves your computer. It needs a fairly strong computer (16 GB of memory or more) and answers more slowly.</p>
+        <button class="btn" data-freeai="ollama">Use Ollama</button></div>
+    </div>
+    <div class="hint">With any online AI, the postings you check and the text of your resume (without your name, email, phone and links) are sent to that company when you use an AI feature. If that bothers you, use the model on your own computer.</div></div>
   ${cur.id === "none" ? `<div class="card"><p class="sub" style="margin:0">Without AI you still get: the setup wizard, resume builder and its checks, keyword matching of a posting to your resume with a tailored PDF (<a href="#" data-go="manual">Apply by hand</a>), search links for every site, course links, interview guides, and the application log.</p></div>` : `
   <div class="card"><h3>${esc(cur.label)}</h3><div class="grid">
-    ${field("ai.model", "Model", { ph: cur.model, hint: "Empty = " + cur.model })}
+    ${field("ai.model", "Model", { ph: cur.model, hint: "Empty = " + cur.model + ". If the name is refused, the provider renamed it: copy a current one from its page." })}
     ${cur.id === "custom" || a.base_url ? field("ai.base_url", "Server address", { ph: cur.base_url || "https://…/v1", hint: "https, or http://localhost for a model on this computer." }) : ""}
     ${cur.needs_key || cur.id === "custom" ? `<div><label for="aikey">API key</label><div class="row"><input type="password" id="aikey" autocomplete="off" placeholder="${st.key_set ? "saved · paste to replace" : "paste your key"}" style="flex:1">
       <button class="btn" id="saveKey">Save key</button></div>
@@ -31,6 +42,10 @@ pages.ai = async () => {
     <li>Keys stay on this computer. Job postings are sent to the AI you pick; your contact details are not.</li></ul></div>`;
   $("#main").querySelectorAll('input[name="aiprov"]').forEach(r => r.addEventListener("change", () => {
     const p = P.find(x => x.id === r.value); set("ai", { provider: p.id, model: "", base_url: "", api_key_env: p.id === "custom" ? "CUSTOM_AI_API_KEY" : "" }); render();
+  }));
+  $("#main").querySelectorAll("[data-freeai]").forEach(b => b.addEventListener("click", () => {
+    set("ai", { provider: b.dataset.freeai, model: "", base_url: "", api_key_env: "" }); render(); window.scrollTo(0, 0);
+    toast(b.dataset.freeai === "ollama" ? "Ollama picked. Save, then Test connection" : "Picked. Paste your key below, then Save");
   }));
   $("#saveKey")?.addEventListener("click", async () => {
     const v = $("#aikey").value.trim(); if (!v) return;
@@ -63,7 +78,7 @@ pages.manual = async () => {
     <div id="mOut" style="margin-top:12px"></div></div>`;
   const body = () => ({ company: $("#mCompany").value, role: $("#mRole").value, url: $("#mUrl").value.trim(), posting: $("#mPosting").value, use_ai: !!($("#mAi") && $("#mAi").checked) });
   const show = (html) => { $("#mOut").innerHTML = html; };
-  const resHtml = r => `<div class="msg ${r.score >= 6 ? "ok" : "warn"}">Fit ${r.score}/10${r.ai_used ? " (AI)" : " (keywords)"}${r.reason ? ": " + esc(r.reason) : ""}</div>
+  const resHtml = r => `<div class="msg ${r.score >= 6 ? "ok" : "warn"}">Match ${r.score * 10} out of 100${r.ai_used ? " (AI)" : " (keywords)"}${r.reason ? ": " + esc(r.reason) : ""}</div>
     <p class="sub"><b>Your skills it asks for:</b> ${esc((r.matched || []).join(", ") || "none found")}</p>
     <p class="sub"><b>It asks for, not on your resume:</b> ${esc((r.gaps || []).join(", ") || "nothing obvious")}. Add them only if true; the Prepare tab finds courses.</p>`;
   $("#mMatch").addEventListener("click", async e => {

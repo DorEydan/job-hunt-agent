@@ -32,9 +32,10 @@
   "send_format": "pdf",
   "resume_tailoring": {
     "enabled": true,
+    "level": "full",
     "folder_layout": "company_role"
   },
-  "_resume_tailoring_note": "enabled: reorder the skills for each job (false = send your resume as is). folder_layout: where each job's files go - date_company_role, company_role, field_company_role or role_company.",
+  "_resume_tailoring_note": "enabled: reorder the skills for each job (false = send your resume as is). level: full = reorder the skill lines and the skills inside each line; light = only move the best-fitting skill line to the top. folder_layout: where each job's files go - date_company_role, company_role, field_company_role or role_company.",
   "target_roles": [
     "Junior Full Stack Developer",
     "Full Stack Developer (entry level)",
@@ -111,6 +112,7 @@
     ],
     "accept_remote": true,
     "accept_hybrid": true,
+    "accept_onsite": true,
     "max_commute_km": 30,
     "_max_commute_note": "Distance from candidate.city. 0 = no limit. Remote jobs ignore it."
   },
@@ -146,6 +148,23 @@
     "he": "שלום,\nמצורפים קורות החיים שלי למשרת {role}.\nאני מפתח Full-Stack עם ניסיון ב-{top_skills}, ואשמח להתאים את עצמי לצוות שלכם.\nתודה,\n{full_name} | {phone}",
     "en": "Hi,\nPlease find my resume attached for the {role} position.\nI'm a developer with hands-on experience in {top_skills}, and I'd be glad to talk.\nThanks,\n{full_name} | {phone}"
   },
+  "extra_skills": [],
+  "_extra_skills_note": "Skills, tools and certifications to look for in postings, on top of the list for your field. For a profession the app has no list for (field: other), this is the whole list: fill it in, or let the AI build it on the Job search page.",
+  "auto_send": {
+    "enabled": false,
+    "agreed": false,
+    "agreed_on": "",
+    "min_score": 8,
+    "max_per_run": 5
+  },
+  "_auto_send_note": "Off by default: every application waits for your 'send' in the chat. enabled + agreed (set them in the control panel, Applying page): the agent sends by itself the jobs it prepared that score at least min_score, up to max_per_run per run. The agent never changes this setting.",
+  "find_sites": {
+    "enabled": false,
+    "switch_on": false,
+    "every_days": 7,
+    "last_checked": ""
+  },
+  "_find_sites_note": "enabled: the agent also looks for job sites that are not in 'sources' (at most once every every_days) and adds up to 3 there, each with \"found\": the date. switch_on: false = they are added switched off for you to review; true = public ones are searched from the next run. last_checked is written by the agent.",
   "sources": [
     {
       "id": "linkedin",
@@ -231,7 +250,7 @@
     {
       "id": "telegram",
       "name": "Telegram channels",
-      "enabled": true,
+      "enabled": false,
       "needs_signin": false,
       "search": "Public previews: https://t.me/s/secretjuniordevelopers , https://t.me/s/hitech_jobs_in_israel",
       "apply": "The link or email in the post.",
@@ -258,7 +277,7 @@
     {
       "id": "gemini",
       "name": "Gemini (Google search)",
-      "enabled": true,
+      "enabled": false,
       "needs_signin": false,
       "search": "Ask the Gemini tool to Google junior postings for {query} in {location} from the last {days} days; return company, title, location, URL, date only. Send search terms only, never personal details.",
       "apply": "Discovery only: open every link yourself and apply at the original source.",
@@ -286,5 +305,10 @@
     "base_url": "",
     "api_key_env": ""
   },
-  "_ai_note": "AI for the control panel's own features (any provider: openai, gemini, anthropic, ollama, lmstudio, openrouter, groq, mistral, deepseek, custom). Keys live in environment variables or .env, never here. The automatic agent itself runs in an agent tool that reads AGENTS.md."
+  "_ai_note": "AI for the control panel's own features (any provider: openai, gemini, anthropic, ollama, lmstudio, openrouter, groq, mistral, deepseek, custom). Keys live in environment variables or .env, never here. The automatic agent itself runs in an agent tool that reads AGENTS.md.",
+
+  "_finder_note": "Find jobs (control panel, or tools/jobs.py search) reads these public sources. watchlist: company boards, added from a careers-page address on the Companies and feeds page. feeds: public job listings, on or off. inbox: what the list keeps.",
+  "watchlist": [],
+  "feeds": { "himalayas": true, "jobicy": true, "remoteok": true, "workingnomads": true, "arbeitnow": false, "remotive": false },
+  "inbox": { "min_score": 50, "keep_days": 30, "remote_regions": ["Worldwide", "Anywhere", "Global", "EMEA"] }
 }

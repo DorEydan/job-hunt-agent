@@ -51,6 +51,7 @@ pages.prepare = async () => {
   const learnPrompt = () => { const sk = ($("#skill").value || "Docker").trim();
     $("#learnPrompt").textContent = `Open ${state.folder} and follow AGENTS.md, section "Learning": find courses for ${sk}.`; };
   $("#prepApp")?.addEventListener("change", prepPrompt); $("#skill").addEventListener("input", learnPrompt);
+  if (state.learnSkill) { $("#skill").value = state.learnSkill; state.learnSkill = null; }  // came from Find jobs
   prepPrompt(); learnPrompt();
   $("#learnLinks").addEventListener("click", async () => {
     const sk = ($("#skill").value || "").trim(); if (!sk) { $("#skill").focus(); return; }

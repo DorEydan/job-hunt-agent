@@ -18,3 +18,7 @@ docs
 *.pdf
 !examples/sample-resume.docx
 .env
+jobs.json
+jobs.json.*
+applications_meta.json
+.panel.log

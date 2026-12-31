@@ -16,6 +16,8 @@ everything up from your resume.
 1. **Get it:** `git clone https://github.com/DorEydan/job-hunt-agent.git` (or Code → Download ZIP).
 2. **Open the control panel**, either way:
    - **Windows:** double-click `start.bat`. The first time it creates a Python environment and installs two packages.
+     The panel opens in a window of its own (Edge or Chrome app mode, in your normal browser profile, so links to job
+     sites open signed in). Closing it stops the panel; `start.bat --console` keeps the old console + browser tab.
    - **Docker (any OS):** `docker compose up -d`, then open <http://localhost:8765>. See [Docker](#docker).
 3. **Follow the setup wizard** that opens on the first run (about 5 minutes):
 
@@ -40,6 +42,32 @@ everything up from your resume.
 | Optional: an AI ([AI tab](#ai-any-provider-or-none)) | Smarter matching, wording, interview prep and suggestions in the panel |
 | Optional: an agent tool that reads [AGENTS.md](AGENTS.md) (Claude Code, OpenAI Codex, Gemini CLI, Cursor…) | Fully automatic search and applying |
 | Optional: a browser tool for that agent (e.g. Claude in Chrome) | Sites that need your sign-in: LinkedIn, job boards, Gmail |
+
+## Find jobs
+
+The **Find jobs** page looks for postings itself, with no agent and no AI:
+
+- **Sources.** Public job-board APIs that need no sign-in: the boards of companies you choose to watch (Greenhouse,
+  Lever, Ashby, Workable, SmartRecruiters, Recruitee, Teamtailor: paste a careers-page address on *Companies and
+  feeds*) and public feeds (Himalayas, Jobicy, Remote OK, Working Nomads, Arbeitnow, Remotive). Sites that need a
+  sign-in or forbid automated reading (LinkedIn, Indeed, Glassdoor…) are never fetched; they stay links for you and
+  for the agent. Each posting links back to where it came from.
+- **A score you can read.** Every posting gets 0–100 from five parts: skills 40, title 20, level 20, location 10,
+  freshness 10, each with its reason. It compares against every resume version and picks the best one. Skills from
+  the "nice to have" part weigh less, a company's "about us" stack is ignored, "AWS, GCP or Azure" counts as one
+  requirement, and a skill named anywhere in your resume counts as known. A job that asks for a year more than your
+  limit is kept but capped; anything further, a title you excluded, the wrong country or a remote job for another
+  region is moved to *Filtered out* with the reason.
+- **Decide fast.** Matched and missing skills are marked in the posting text. Keys: `J`/`K` move, `P` prepare,
+  `S` save, `X` hide, `O` open. *Add a job* takes a link to a supported board, or a pasted posting from anywhere.
+- **Prepare, then apply yourself.** *Prepare my resume* makes the tailored PDF (skill order only, as always), logs the
+  application and shows what you need for the form: the PDF, copy buttons for your details and cover note, a check
+  that software can read the PDF's text, and *I applied*. The panel never submits anything.
+- **Applications** is a board (to send, sent, interview, offer, closed) or a table, with your own follow-up date,
+  contact and notes per application, and a reminder a week after sending.
+
+The same search from the command line, for an agent or a scheduled task: `tools/jobs.py search`, then
+`tools/jobs.py list`.
 
 ## AI: any provider, or none
 
@@ -112,7 +140,19 @@ The **Prepare** tab:
   until you close them; `sent` is final (in the panel you can still correct it).
 - **Don't edit `applications.csv` in Excel and save it:** Excel rewrites the dates (2026-01-31 → 31/01/2026), and the
   tracker then refuses to guess and blocks those jobs. Use the control panel, or `tracker.py doctor` to find problems.
-- **Tailoring per job** can be switched off (send your resume as is), and you choose where each job's files go:
+- **Your field** (Profile page): switch field or level and the roles, search terms, seniority rules and the skill
+  list behind the scores follow, after a preview of what changes. Technical roles are covered best; design, product,
+  marketing, sales, HR, finance and support have their own skill lists; for any other profession you keep your own
+  list of skills to look for (Job search page), which the AI can build from your resume.
+- **No paid AI?** The AI page lists free ways to connect one (a free Gemini or Groq key, or a model on your own
+  computer). The resume text goes to the AI without your name, email, phone and links.
+- **Companies to watch:** for Israel the Companies and feeds page suggests companies with a public job board.
+- **Schedule:** any days of the week, and up to 6 run times a day: from once a week to several times a day.
+- **Where you work:** remote, hybrid and office-only jobs can each be switched off on the Job search page.
+- **Find more sites** (Sites page, off by default): the agent looks for job boards that fit you and are not in your
+  list, checks them, and adds up to 3 at a time, switched off for you to review or, if you choose, switched on.
+- **Tailoring per job** has three levels: off (send your resume as is), light (only the best-fitting skill line
+  moves to the top) and full (the skill lines and the skills inside them are reordered). You also choose where each job's files go:
   by company › role (recommended), field › company › role, role › company, or one dated folder per job.
 
 ## Docker
@@ -163,7 +203,9 @@ See a full [sample run report](examples/sample-run-report.md) and a [sample appl
 
 ## Engineering highlights
 
-- **Human in the loop by design.** Phase A is automatic; nothing is sent until you approve specific jobs in the chat.
+- **Human in the loop by default.** Phase A is automatic; nothing is sent until you approve specific jobs in the chat.
+  If you prefer, you can tick a one-time agreement on the Applying page and let the agent send the best matches by
+  itself (you set the minimum score and how many per run). Unclear cases still wait for you.
 - **Self-verifying resume edits.** `tailor_resume.py` edits the Word XML directly, only reorders existing skills,
   refuses any skill not already on the resume, and checks that the text of every other paragraph is unchanged
   before writing.
@@ -203,6 +245,9 @@ tools/
   match.py               offline matching of a posting to your resume; course search links
   pdf_export.py          Word (Windows) or LibreOffice (Docker, Linux, macOS)
   tracker.py             application log: no re-sends, claims before sending, doctor
+  jobs.py                Find jobs: search the public sources, the inbox (jobs.json)
+  jobsources.py          readers for the public job boards and feeds (fixed hosts, no redirects)
+  scoring.py             the 0-100 match score and the filters
   snippets/              browser snippet for resume uploads (tests/upload_fixtures has its test pages)
   shrink_pdf.py          font subsetting for small PDFs
   docx_to_pdf.ps1        Word export to PDF
@@ -222,10 +267,13 @@ get their defaults automatically, so an older `config.json` keeps working.
 | Tab | What you can change |
 |-----|---------------------|
 | **Home** | Setup checklist; *Run the setup wizard again* |
+| **Find jobs** | The inbox of fetched postings: search, score, save, hide, prepare (see [Find jobs](#find-jobs)) |
+| **Applications** | Board or table of everything prepared and sent; status, follow-up date, contact and notes per application |
+| **Companies and feeds** | Company boards to watch, public feeds on or off, the inbox's minimum score, and which regions a remote job may be limited to |
 | **Profile** | Contact details used in forms and emails (incl. portfolio site); the language of run reports |
 | **Job search** | Target roles; search terms in English and your local language; max years of experience; words that disqualify a title; job types (full-time, part-time, student, internship, contract, freelance); keywords a job must mention or must not mention; companies to never apply to; search location, cities, maximum travel distance, remote/hybrid; how many days back to look; max jobs per run; minimum match score; re-apply and re-offer windows |
 | **Sites** | Switch each site on or off, reorder them (the agent searches in this order), edit how each one is searched and applied to, or add new ones: 17 ready-made sites (LinkedIn, Indeed, Glassdoor, Wellfound, Built In, Welcome to the Jungle, Remote OK, We Work Remotely, Hacker News "Who is hiring", company ATS pages, Gemini search, Telegram, Facebook groups, and Israeli boards) local boards for 12 countries, or any custom site. Search links take `{query}`, `{location}`, `{days}` and `{seconds}` |
-| **Resumes** | One or more resume versions (e.g. `devops`, `fullstack`) and which jobs each is for; tailoring on/off and the folder layout; the skills heading; the name of the sent PDF; a test export |
+| **Resumes** | One or more resume versions (e.g. `devops`, `fullstack`) and which jobs each is for; the tailoring level (off, light, full) and the folder layout; the skills heading; the name of the sent PDF; a test export |
 | **Resume builder** | Build or redesign a resume in 8 templates (see above) |
 | **Applying** | Re-apply window and ghost-job handling; which ways of applying are allowed (quick apply, job-board send-CV, company forms, email, social messages); whether to paste the cover note into optional fields; notifications; screening answers; cover notes per language |
 | **AI** | Provider, model, key (saved in `.env`), connection test |
@@ -233,7 +281,7 @@ get their defaults automatically, so an older `config.json` keeps working.
 | **Prepare** | Interview prep per application; course search per skill; learning platforms and free-only |
 | **Schedule** | Days and time (presets: 3× a week, 2× a week, workdays, daily). It generates the exact text to paste into Claude Code to create or update the scheduled task, and warns if the look-back window is shorter than the gap between runs |
 
-Fixed on purpose: nothing is sent without your approval, and the agent never solves CAPTCHAs, creates accounts or
+Fixed on purpose: nothing is sent without your approval (given per job in the chat, or once as the automatic-sending agreement), and the agent never solves CAPTCHAs, creates accounts or
 types passwords. New sites the agent discovers are added switched off, for you to review.
 
 ## Command line
@@ -241,6 +289,9 @@ types passwords. New sites the agent discovers are added switched off, for you t
 ```
 .venv\Scripts\python.exe tools\tailor_resume.py --list
 .venv\Scripts\python.exe tools\tailor_resume.py --out out\test --first "Frameworks=React" --line-order "Frameworks"
+.venv\Scripts\python.exe tools\jobs.py search
+.venv\Scripts\python.exe tools\jobs.py list --min 60
+.venv\Scripts\python.exe tools\jobs.py watch https://job-boards.greenhouse.io/acme
 .venv\Scripts\python.exe tools\tracker.py list --days 60
 .venv\Scripts\python.exe tools\tracker.py show --id 12
 .venv\Scripts\python.exe tools\tracker.py doctor

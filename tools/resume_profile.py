@@ -45,6 +45,9 @@ FIELD_WORDS = {
     "product": ["product manager", "product owner", "project manager", "roadmap", "scrum master"],
     "marketing": ["marketing", "seo", "content writer", "social media", "campaign", "copywriting"],
     "sales": ["sales", "account manager", "customer success", "business development", "crm"],
+    "hr": ["recruiter", "recruiting", "talent acquisition", "human resources", "hr generalist", "hr coordinator", "onboarding", "sourcing"],
+    "finance": ["accountant", "accounting", "bookkeep", "financial analyst", "payroll", "accounts payable", "controller", "cpa", "audit"],
+    "support": ["customer support", "customer service", "technical support", "support engineer", "zendesk", "office manager", "operations coordinator"],
 }
 SKILL_HEADINGS = ["technical skills", "skills", "tech stack", "core skills", "key skills", "technologies", "skills & tools",
                   "tools & technologies", "כישורים", "מיומנויות"]

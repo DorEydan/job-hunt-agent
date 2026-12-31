@@ -1,5 +1,6 @@
 # One-click setup + control panel for the job-hunt agent.
-# First run: creates the Python environment, installs packages and config.json. Every run: opens the panel.
+# First run: creates the Python environment, installs packages and config.json. Every run: opens the panel
+# in its own window. `start.bat --console` keeps the old way: a console window and a browser tab.
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 
@@ -37,5 +38,30 @@ if (-not (Test-Path 'config.json')) {
     Write-Host 'Created config.json from the example. Fill it in on the page that opens.'
 }
 
-Write-Host 'Opening the control panel. Keep this window open while you use it; close it to stop.'
-& $venvPy ui\server.py @args
+if ($args.Count -gt 0) {
+    # start.bat --console, or any server option: run in this window, as before (close it to stop).
+    $rest = @($args | Where-Object { $_ -ne '--console' })
+    Write-Host 'Opening the control panel. Keep this window open while you use it; close it to stop.'
+    & $venvPy ui\server.py @rest
+    exit $LASTEXITCODE
+}
+
+# Normal start: the panel opens in a window of its own (Edge or Chrome app mode) and this window closes.
+# The server runs without a console and stops by itself a few minutes after the panel window is closed.
+$pyw = Join-Path $PSScriptRoot '.venv\Scripts\pythonw.exe'
+if (-not (Test-Path $pyw)) { $pyw = $venvPy }
+Write-Host 'Opening the control panel...'
+Remove-Item '.panel.log' -ErrorAction SilentlyContinue
+Start-Process -FilePath $pyw -ArgumentList 'ui\server.py', '--app' -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
+$up = $false
+foreach ($i in 1..30) {
+    Start-Sleep -Milliseconds 500
+    $log = if (Test-Path '.panel.log') { Get-Content '.panel.log' -Raw } else { '' }
+    if ($log -match 'http://127\.0\.0\.1:\d+/' -or $log -match 'already running') { $up = $true; break }
+}
+if (-not $up) {
+    Write-Host 'The control panel did not start. Its messages:' -ForegroundColor Red
+    if (Test-Path '.panel.log') { Get-Content '.panel.log' }
+    Write-Host 'Try: start.bat --console'
+    exit 1
+}
