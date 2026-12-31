@@ -120,9 +120,25 @@ function kvEditor(objPath, keyLabel, valLabel, opts = {}) {
     <div class="kv sub"><span>${keyLabel}</span><span>${valLabel}</span><span></span></div>
     ${rows.map(([k, v], i) => `<div class="kv">
       <input type="text" data-kvkey="${i}" value="${esc(k)}" aria-label="${keyLabel}">
-      ${opts.multiline ? `<textarea data-kvval="${i}" aria-label="${valLabel}">${esc(v)}</textarea>` : `<input type="text" data-kvval="${i}" value="${esc(v)}" aria-label="${valLabel}" placeholder="${esc(opts.ph || "")}">`}
+      ${opts.multiline ? `<textarea data-kvval="${i}" aria-label="${valLabel}">${esc(v)}</textarea>` : `<input type="text" data-kvval="${i}" value="${esc(v)}" aria-label="${valLabel}" placeholder="${esc(typeof opts.ph === "function" ? opts.ph(k) : opts.ph || "")}">`}
       <button class="icon-btn" data-kvdel="${i}" title="Remove">×</button></div>`).join("")}
     <button class="btn" data-kvadd>+ Add</button></div>`;
+}
+function answerExample(key) {  // an example that fits the question, shown in the empty answer box
+  const k = String(key).toLowerCase();
+  const first = [
+    [/notice|start_date|availab/, "e.g. 30 days, immediately"],
+    [/salary|compensation|pay|wage/, "e.g. 15,000 per month, or: open to discuss"],
+    [/authori[sz]ed|work_permit|visa|sponsor|citizen/, "e.g. yes / no / needs a visa"],
+    [/relocat/, "e.g. yes / no / only within the country"],
+    [/years|experience/, "e.g. 1"],
+    [/degree|education|study|student|gpa/, "e.g. BSc Computer Science, completed"],
+    [/english|hebrew|language/, "e.g. fluent"],
+    [/remote|hybrid|office|commute|travel/, "e.g. yes, up to 3 days a week"],
+    [/licen[sc]e|car|clearance/, "e.g. yes / no"],
+    [/linkedin|github|portfolio|website|url/, "e.g. https://…"],
+  ].find(([re]) => re.test(k));
+  return first ? first[1] : "Your answer, in the words a form should get";
 }
 function readKv(box) {
   const path = box.dataset.kv; const old = get(path) || {};
@@ -133,7 +149,11 @@ function readKv(box) {
   });
   set(path, out);
 }
-document.addEventListener("input", e => { const box = e.target.closest && e.target.closest("[data-kv]"); if (box && (e.target.dataset.kvkey !== undefined || e.target.dataset.kvval !== undefined)) readKv(box); });
+document.addEventListener("input", e => { const box = e.target.closest && e.target.closest("[data-kv]"); if (!box || (e.target.dataset.kvkey === undefined && e.target.dataset.kvval === undefined)) return;
+  if (box.dataset.kv === "screening_answers" && e.target.dataset.kvkey !== undefined) {
+    const val = box.querySelector(`[data-kvval="${e.target.dataset.kvkey}"]`); if (val) val.placeholder = answerExample(e.target.value);
+  }
+  readKv(box); });
 document.addEventListener("click", e => {
   const box = e.target.closest && e.target.closest("[data-kv]"); if (!box) return;
   if (e.target.dataset.kvdel !== undefined) { e.target.closest(".kv").remove(); readKv(box); render(); }
@@ -259,7 +279,7 @@ pages.answers = () => {
     <div class="check sub"><span class="dot ok" style="width:16px;height:16px;font-size:10px">✓</span> Always on: nothing is sent until you approve it in the chat.</div>
   </div>
   <div class="card"><h3>Screening answers</h3>
-    ${kvEditor("screening_answers", "Question (short key)", "Your answer", { ph: "e.g. 30 days" })}
+    ${kvEditor("screening_answers", "Question (short key)", "Your answer", { ph: answerExample })}
     <div class="hint">Examples: <i>notice_period</i>, <i>salary_expectation</i>, <i>authorized_to_work</i>, <i>years_experience</i>, <i>willing_to_relocate</i>. Empty = the agent will ask you.</div>
   </div>
   <div class="card"><h3>Cover notes</h3><p class="sub" style="margin-top:-6px">How to write them: <a href="https://github.com/DorEydan/job-hunt-agent/blob/main/docs/COVER_LETTER_GUIDE.md" target="_blank" rel="noopener noreferrer">cover letter guide</a>.</p>
