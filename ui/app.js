@@ -62,12 +62,12 @@ function autoSendCard() {
     <label class="check"><input type="checkbox" id="autoAgree" ${a.agreed ? "checked" : ""}> <span>I understand and agree: the agent sends applications in my name, with my resume and my saved answers, without asking me first. Some sites do not allow automated applications, and what is sent from my accounts is my responsibility.</span></label>
     ${a.agreed && a.agreed_on ? `<div class="hint">You agreed on ${esc(a.agreed_on)}. Untick to take it back.</div>` : ""}
     <label class="check" style="margin-top:10px"><input type="checkbox" id="autoOn" ${autoSendOn() ? "checked" : ""} ${a.agreed ? "" : "disabled"}> <span><b>Send automatically</b>${a.agreed ? "" : ` <span class="sub">(tick the agreement first)</span>`}</span></label>
-    <div class="grid" style="margin-top:10px">
+    <div class="grid" style="margin-top:10px${a.agreed ? "" : ";opacity:.5"}">
       ${field("auto_send.min_score", "Only jobs that score at least (1–10)", { type: "int" })}
       ${field("auto_send.max_per_run", "At most this many per run", { type: "int" })}
     </div>
     <div class="hint">Jobs under that score, and anything unclear, still wait for you: a form question with no saved answer, a job that looks suspicious or keeps being reposted, a CAPTCHA, a site that wants a new account. Every sent job is listed in the run report.</div>
-    <div class="check sub" style="margin-top:10px"><span class="dot ${autoSendOn() ? "warn" : "ok"}" style="width:16px;height:16px;font-size:10px">${autoSendOn() ? "!" : "✓"}</span> ${autoSendOn() ? `On: jobs that score ${esc(a.min_score ?? 8)} or more are sent without asking, up to ${esc(a.max_per_run ?? 5)} per run.` : "Off: nothing is sent until you approve it in the chat."}</div>
+    <div class="check sub" style="margin-top:10px"><span class="dot ${autoSendOn() ? "warn" : "na"}" style="width:16px;height:16px;font-size:10px">${autoSendOn() ? "!" : "–"}</span> ${autoSendOn() ? `On: jobs that score ${esc(a.min_score ?? 8)} or more are sent without asking, up to ${esc(a.max_per_run ?? 5)} per run.` : "Off: nothing is sent until you approve it in the chat."}</div>
   </div>`;
 }
 document.addEventListener("change", e => {
@@ -150,7 +150,11 @@ document.addEventListener("input", e => {
   const k = el.dataset.kind;
   set(el.dataset.path, k === "lines" ? unlines(el.value) : k === "bool" ? el.checked : k === "int" ? (el.value === "" ? 0 : parseInt(el.value, 10)) : el.value);
 });
-document.addEventListener("change", e => { if (e.target.dataset && e.target.dataset.kind === "bool") set(e.target.dataset.path, e.target.checked); });
+document.addEventListener("change", e => {
+  if (!(e.target.dataset && e.target.dataset.kind === "bool")) return;
+  set(e.target.dataset.path, e.target.checked);
+  if (e.target.dataset.path === "job_types.student") set("seniority.include_student_positions", e.target.checked);   // one switch for the two settings
+});
 
 // ---------- key/value editors (resumes, screening answers, cover notes) ----------
 function kvEditor(objPath, keyLabel, valLabel, opts = {}) {
@@ -391,15 +395,15 @@ pages.search = () => {
   <div class="card"><h3>Seniority</h3><div class="grid">
     ${field("seniority.max_years_required", "Max years of experience a job may ask for", { type: "int" })}
     ${field("seniority.exclude_title_words", "Skip titles containing", { type: "lines" })}
-    <div>${field("seniority.include_student_positions", "Include student positions", { type: "bool" })}</div>
+    <div class="hint" style="align-self:center">Student positions are switched on or off under Job types.</div>
   </div></div>
   <div class="card"><h3>Job types</h3><div class="grid">
     <div>${JOB_TYPES.slice(0, 3).map(([k, l]) => field("job_types." + k, l, { type: "bool" })).join("")}</div>
     <div>${JOB_TYPES.slice(3).map(([k, l]) => field("job_types." + k, l, { type: "bool" })).join("")}</div>
   </div></div>
   <div class="card"><h3>Keywords and companies</h3><div class="grid">
-    ${field("must_have_keywords", "Must mention at least one of", { type: "lines", hint: "Optional. Empty = no requirement. E.g. React, Python." })}
-    ${field("exclude_keywords", "Skip jobs that mention", { type: "lines", hint: "E.g. security clearance, night shifts." })}
+    ${field("must_have_keywords", "Must mention at least one of", { type: "lines", hint: "Optional. Empty = no requirement. One per line, e.g. React." })}
+    ${field("exclude_keywords", "Skip jobs that mention", { type: "lines", hint: "One per line, e.g. security clearance." })}
     ${field("exclude_companies", "Never apply to these companies", { type: "lines", hint: "E.g. your current employer." })}
   </div></div>
   <div class="card"><h3>Location</h3><div class="grid">
