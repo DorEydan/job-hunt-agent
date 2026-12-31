@@ -144,6 +144,9 @@ The **Prepare** tab:
   list behind the scores follow, after a preview of what changes. Technical roles are covered best; design, product,
   marketing, sales, HR, finance and support have their own skill lists; for any other profession you keep your own
   list of skills to look for (Job search page), which the AI can build from your resume.
+- **No paid AI?** The AI page lists free ways to connect one (a free Gemini or Groq key, or a model on your own
+  computer). The resume text goes to the AI without your name, email, phone and links.
+- **Companies to watch:** for Israel the Companies and feeds page suggests companies with a public job board.
 - **Schedule:** any days of the week, and up to 6 run times a day: from once a week to several times a day.
 - **Where you work:** remote, hybrid and office-only jobs can each be switched off on the Job search page.
 - **Find more sites** (Sites page, off by default): the agent looks for job boards that fit you and are not in your

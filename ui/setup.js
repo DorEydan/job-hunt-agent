@@ -43,6 +43,8 @@ const COUNTRIES = {
 };
 const GLOBAL_SITES = ["linkedin", "indeed", "glassdoor", "company-ats", "gemini"];
 const REMOTE_SITES = ["remoteok", "weworkremotely", "wellfound"];
+// Listed, but not ticked for a new user: each needs something set up first (a channel name, an extra tool).
+const NEEDS_SETUP = { telegram: "needs your channel names", gemini: "needs the Gemini tool" };
 // Country-specific presets, added to the Sites tab's PRESETS list.
 const LOCAL_PRESETS = [
   { id: "pracuj", name: "Pracuj.pl (Poland)", needs_signin: true, search: "pracuj.pl search with {query}, location {location}, newest first.", apply: "The site's apply button (uses your Pracuj profile), or the company form.", notes: "Poland." },
@@ -211,10 +213,10 @@ steps.location = () => {
 };
 
 steps.sites = () => {
-  if (!wiz.picked) wiz.picked = new Set(recommendedSites());
+  if (!wiz.picked) wiz.picked = new Set(recommendedSites().filter(id => !NEEDS_SETUP[id]));
   const rec = recommendedSites(); const c = get("country") || "";
   const extra = PRESETS.filter(p => !rec.includes(p.id));
-  const row = p => `<label class="check"><input type="checkbox" data-site="${esc(p.id)}" ${wiz.picked.has(p.id) ? "checked" : ""}> <b>${esc(p.name)}</b> <span class="pill">${p.needs_signin ? "sign-in" : "public"}</span> <span class="sub">${esc(p.notes || "")}</span></label>`;
+  const row = p => `<label class="check"><input type="checkbox" data-site="${esc(p.id)}" ${wiz.picked.has(p.id) ? "checked" : ""}> <b>${esc(p.name)}</b> <span class="pill">${p.needs_signin ? "sign-in" : "public"}</span>${NEEDS_SETUP[p.id] ? ` <span class="pill">${NEEDS_SETUP[p.id]}</span>` : ""} <span class="sub">${esc(p.notes || "")}</span></label>`;
   return `<div class="card"><h3>Recommended for ${esc(c)}</h3><p class="sub" style="margin-top:-6px">Global sites plus the local boards people in ${esc(c)} actually use. Sites marked “sign-in” open in your own Chrome, signed in.</p>
     ${rec.map(id => PRESETS.find(p => p.id === id)).filter(Boolean).map(row).join("")}</div>
     ${state.ai && state.ai.ready ? `<div class="card"><button class="btn" data-sug="sites">Suggest more sites for ${esc(c)} and ${esc((FIELDS[get("field")] || FIELDS.other).label)} (AI)</button>

@@ -408,7 +408,7 @@ pages.search = () => {
   <div class="card"><h3>Limits</h3><div class="grid">
     ${field("search_window_days", "Look at postings from the last (days)", { type: "int", hint: "Match it to the longest gap between runs (see Schedule)." })}
     ${field("max_new_jobs_per_run", "Max new jobs per run", { type: "int" })}
-    ${field("min_match_score", "Minimum match score (1–10)", { type: "int" })}
+    ${field("min_match_score", "Minimum match score for the agent (1–10)", { type: "int", hint: "The agent scores 1–10; the panel shows the same score out of 100, so 7 here is 70 there." })}
   </div></div>`;
 };
 

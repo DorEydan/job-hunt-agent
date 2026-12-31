@@ -850,7 +850,10 @@ def add_job(body):
         return {"job": jobs.add_job(cfg, item)}
     if not title.strip():
         raise ValueError("Enter the job title.")
-    return {"job": jobs.add_manual(cfg, company, title, url, text)}
+    place = body.get("location") or ""
+    if not isinstance(place, str) or len(place) > 100 or CONTROL.search(place):
+        raise ValueError("The location should be one short line, like a city.")
+    return {"job": jobs.add_manual(cfg, company, title, url, text, place.strip())}
 
 
 def check_board(body):
@@ -864,7 +867,7 @@ def check_board(body):
     items = jobsources.board_jobs(d["ats"], d["token"])
     names = [j["company"] for j in items if j["company"] and j["company"].lower() != d["token"].lower()]
     return {"ats": d["ats"], "token": d["token"], "label": jobsources.BOARDS[d["ats"]][0], "count": len(items),
-            "name": (names[0] if names else d["token"])[:80], "sample": [j["title"] for j in items[:3]]}
+            "name": (names[0] if names else d["token"].replace("-", " ").title())[:80], "sample": [j["title"] for j in items[:3]]}
 
 
 def read_meta():
@@ -883,7 +886,13 @@ def applications_with_notes():
     """The log's rows, each with the candidate's own follow-up date, contact and notes (kept beside the log)."""
     meta = read_meta()
     rows = read_applications()
+    try:   # the finder's own 0-100 score, for the jobs that were prepared from Find jobs
+        exact = {e.get("tracker_id"): e.get("score") for e in jobs.load()["jobs"].values() if e.get("tracker_id")}
+    except (jobs.StoreError, KeyError, AttributeError):
+        exact = {}
     for r in rows:
+        s10 = r.get("match_score", "")
+        r["score100"] = exact[r["id"]] if isinstance(exact.get(r["id"]), int) else int(s10) * 10 if s10.isdigit() and int(s10) <= 10 else None
         m = meta.get(r["id"])
         ok = isinstance(m, dict) and m.get("key") == row_key(r)  # ids can be reused after a restore: check it is the same row
         r["meta"] = {k: str(m.get(k, ""))[:n] for k, n in (("follow_up", 10), ("contact", 200), ("notes", 4000))} if ok else {}
@@ -1027,15 +1036,28 @@ def short_lines(v, n, size=80):
     return out[:n]
 
 
+CONTACT_BITS = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+|https?://\S+|\b(www\.|linkedin\.com|github\.com)\S*|\+?\d[\d\s().-]{7,}\d", re.I)
+
+
+def without_contact_details(text, cfg):
+    """The resume's text for an AI: no email, phone, links or name. The AI needs the experience, not who it is."""
+    text = CONTACT_BITS.sub(" ", text)
+    cand = cfg.get("candidate") if isinstance(cfg.get("candidate"), dict) else {}
+    for part in [cand.get("full_name", "")] + str(cand.get("full_name", "")).split():
+        if isinstance(part, str) and len(part.strip()) >= 3:
+            text = re.sub(re.escape(part.strip()), " ", text, flags=re.I)
+    return re.sub(r"[ \t]{2,}", " ", text)
+
+
 def resume_text(cfg, limit=6000):
-    """The text of the first resume version that can be read ('' when there is none)."""
+    """The text of the first resume version that can be read, without contact details ('' when there is none)."""
     for path in resume_variants(cfg).values():
         try:
             text = jobs.docx_text(path)
         except Exception:  # noqa: BLE001  (a missing or broken file just means no resume to read)
             text = ""
         if text.strip():
-            return text[:limit]
+            return without_contact_details(text, cfg)[:limit]
     return ""
 
 

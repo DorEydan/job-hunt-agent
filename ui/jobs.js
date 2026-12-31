@@ -129,7 +129,8 @@ function addHtml() {
   return `<div class="card addjob"><h3>Add a job you found somewhere else</h3>
     <p class="sub" style="margin-top:-6px">A link to a public company board (Greenhouse, Lever, Ashby, Workable…) is read for you. For LinkedIn and other sign-in sites, paste the title and the text.</p>
     <div class="row"><input type="text" id="addUrl" placeholder="https://… link to the posting" style="flex:1;min-width:220px"><button class="btn primary" id="addGo">Add</button><button class="btn" id="addClose">Close</button></div>
-    <div id="addMore" hidden><div class="grid" style="margin-top:10px"><div><label for="addTitle">Job title</label><input type="text" id="addTitle"></div><div><label for="addCompany">Company</label><input type="text" id="addCompany"></div></div>
+    <div id="addMore" hidden><div class="grid" style="margin-top:10px"><div><label for="addTitle">Job title</label><input type="text" id="addTitle"></div><div><label for="addCompany">Company</label><input type="text" id="addCompany"></div>
+      <div><label for="addLoc">Where it is (optional)</label><input type="text" id="addLoc" placeholder="e.g. Tel Aviv, or Remote" maxlength="100"></div></div>
       <label for="addText" style="margin-top:10px">Posting text</label><textarea id="addText" style="min-height:140px"></textarea></div>
     <div id="addMsg" class="msg"></div></div>`;
 }
@@ -235,7 +236,7 @@ document.addEventListener("click", async e => {
   }
   if (t.id === "addGo") {
     const msg = $("#addMsg"); const more = !$("#addMore").hidden; msg.className = "msg"; msg.textContent = "Reading…";
-    try { const r = await api("/api/jobs/add", { url: $("#addUrl").value.trim(), title: more ? $("#addTitle").value : "", company: more ? $("#addCompany").value : "", text: more ? $("#addText").value : "" });
+    try { const r = await api("/api/jobs/add", { url: $("#addUrl").value.trim(), title: more ? $("#addTitle").value : "", company: more ? $("#addCompany").value : "", location: more ? $("#addLoc").value : "", text: more ? $("#addText").value : "" });
       if (r.need_text) { $("#addMore").hidden = false; msg.className = "msg warn"; msg.textContent = r.message; return; }
       F.adding = false; await loadFind(); F.view = bucket(r.job) === "out" ? "out" : "saved"; F.sel = r.job.uid; drawFind(); toast("Added to Saved");
     } catch (err) { msg.className = "msg bad"; msg.textContent = err.message; }
@@ -263,8 +264,12 @@ pages.feeds = async () => {
     <p class="sub" style="margin-top:-6px">Open a company's careers page, click any job, and paste that page's address. Works when the company uses ${F.catalog.boards.map(b => esc(b.label)).filter((v, i, a) => a.indexOf(v) === i).join(", ")}.</p>
     <div class="row"><input type="text" id="watchUrl" placeholder="e.g. https://job-boards.greenhouse.io/acme/jobs/123" style="flex:1;min-width:240px"><button class="btn primary" id="watchCheck">Check the address</button></div>
     <div id="watchMsg" class="msg"></div>
+    ${(() => { const have = new Set(wl.map(w => w.ats + ":" + w.token)); const sug = ((F.catalog.starters || {})[get("country")] || []).filter(s => !have.has(s.ats + ":" + s.token));
+      return sug.length ? `<div class="sugbox" style="margin:10px 0"><div class="sub"><b>Companies hiring in ${esc(get("country"))}</b> with a public job board. Click to add; most are technology companies.</div>
+        <div class="sugrow">${sug.map(s => `<button class="chip-add" data-wadd="${esc(s.ats)}:${esc(s.token)}">+ ${esc(s.name)}</button>`).join("")}</div>
+        <div class="row" style="margin-top:8px"><button class="btn" id="watchAddAll">Add all ${sug.length}</button></div></div>` : ""; })()}
     <div id="watchList">${wl.length ? wl.map((w, i) => `<div class="wrow" data-i="${i}"><label class="switch" title="On / off"><input type="checkbox" data-won ${w.enabled === false ? "" : "checked"}><span></span></label>
-      <b>${esc(w.name || w.token)}</b><span class="sub">${esc(label(w.ats))}</span><button class="icon-btn" data-wdel title="Remove" style="width:34px;margin-left:auto">×</button></div>`).join("")
+      <input type="text" data-wname value="${esc(w.name || w.token)}" aria-label="Company name" maxlength="80" style="max-width:240px;font-weight:650"><span class="sub">${esc(label(w.ats))}</span><button class="icon-btn" data-wdel title="Remove" style="width:34px;margin-left:auto">×</button></div>`).join("")
       : `<p class="empty" style="padding:14px 0 4px">No companies yet. Five or ten you would like to work for is a good start.</p>`}</div></div>
   <div class="card"><h3>Job feeds</h3><p class="sub" style="margin-top:-6px">Free listings from these sites. Each posting links back to the site it came from.</p>
     ${F.catalog.feeds.map(f => `<div class="wrow"><label class="switch"><input type="checkbox" data-feed="${esc(f.id)}" ${feeds[f.id] ? "checked" : ""}><span></span></label>
@@ -287,7 +292,17 @@ pages.feeds = async () => {
   $("#main").addEventListener("change", e => {
     if (e.target.dataset.feed) set("feeds", { ...(get("feeds") || {}), [e.target.dataset.feed]: e.target.checked });
     const row = e.target.closest("[data-i]");
+    if (row && e.target.dataset.wname !== undefined) { const list = (get("watchlist") || []).map(x => ({ ...x })); list[+row.dataset.i].name = e.target.value.trim() || list[+row.dataset.i].token; set("watchlist", list); }
     if (row && e.target.dataset.won !== undefined) { const list = (get("watchlist") || []).map(x => ({ ...x })); list[+row.dataset.i].enabled = e.target.checked; set("watchlist", list); }
+  });
+  const starters = () => (F.catalog.starters || {})[get("country")] || [];
+  const addStarters = picked => { const list = (get("watchlist") || []).slice();
+    picked.forEach(s => { if (!list.some(w => w.ats === s.ats && w.token === s.token)) list.push({ ...s }); });
+    set("watchlist", list); render(); toast("Added. Save, then press Search now in Find jobs"); };
+  $("#main").addEventListener("click", e => {
+    const b = e.target.closest("[data-wadd]");
+    if (b) addStarters(starters().filter(s => s.ats + ":" + s.token === b.dataset.wadd));
+    if (e.target.id === "watchAddAll") addStarters(starters());
   });
   $("#watchList").addEventListener("click", e => {
     const row = e.target.closest("[data-i]"); if (!row || !e.target.closest("[data-wdel]")) return;

@@ -536,10 +536,25 @@ def feed_jobs(feed, cfg):
     return [j for j in FEEDS[feed][1](cfg) if j]
 
 
+# Companies to suggest to someone who has none on their list yet, per country: (board, token, name). Each one had a
+# public board with open jobs in that country when it was checked (Israel: 2026-12-31). Boards move, so the search
+# simply reports a company whose board stopped answering.
+STARTERS = {
+    "Israel": [("greenhouse", "catonetworks", "Cato Networks"), ("greenhouse", "wizinc", "Wiz"), ("greenhouse", "jfrog", "JFrog"),
+               ("greenhouse", "payoneer", "Payoneer"), ("greenhouse", "via", "Via"), ("greenhouse", "riskified", "Riskified"),
+               ("greenhouse", "appsflyer", "AppsFlyer"), ("greenhouse", "similarweb", "Similarweb"),
+               ("greenhouse", "connecteam", "Connecteam"), ("greenhouse", "nice", "NICE"), ("lever", "walkme", "WalkMe"),
+               ("ashby", "honeybook", "HoneyBook"), ("greenhouse", "axonius", "Axonius"), ("greenhouse", "gongio", "Gong"),
+               ("greenhouse", "torq", "Torq"), ("greenhouse", "taboola", "Taboola"),
+               ("greenhouse", "transmitsecurity", "Transmit Security"), ("greenhouse", "fireblocks", "Fireblocks")],
+}
+
+
 def catalog():
     """What the panel shows on its sources page."""
     return {"boards": [{"id": k, "label": v[0], "example": v[2]} for k, v in BOARDS.items()],
-            "feeds": [{"id": k, "label": v[0], "site": v[2], "about": v[3]} for k, v in FEEDS.items()]}
+            "feeds": [{"id": k, "label": v[0], "site": v[2], "about": v[3]} for k, v in FEEDS.items()],
+            "starters": {c: [{"ats": a, "token": t, "name": n} for a, t, n in items] for c, items in STARTERS.items()}}
 
 
 if __name__ == "__main__":

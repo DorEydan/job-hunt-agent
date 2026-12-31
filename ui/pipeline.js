@@ -24,7 +24,7 @@ function boardHtml(rows) {
     const col = rows.filter(r => sts.includes(r.status));
     return `<section class="col"><h3>${name}<span>${col.length}</span></h3>${col.slice(0, 60).map(r => `<button class="acard ${AP.open === r.id ? "on" : ""}" data-open="${esc(r.id)}">
       <b>${esc(r.role)}</b><span class="sub">${esc(r.company)}</span>
-      <span class="arow"><span class="pill ${esc(r.status)}">${esc(r.status)}</span>${r.match_score ? `<span class="sub">match ${esc(r.match_score)}/10</span>` : ""}<span class="sub">${esc(r.date_sent || r.date_found)}</span></span>
+      <span class="arow"><span class="pill ${esc(r.status)}">${esc(r.status)}</span>${r.score100 != null ? `<span class="sub" title="Match score out of 100">match ${esc(r.score100)}</span>` : ""}<span class="sub">${esc(r.date_sent || r.date_found)}</span></span>
       ${followUp(r) ? `<span class="due">${esc(followUp(r))}</span>` : ""}</button>`).join("") || `<p class="sub colempty">None</p>`}
       ${col.length > 60 ? `<p class="sub colempty">and ${col.length - 60} more: use the table</p>` : ""}</section>`;
   }).join("")}</div>`;
@@ -34,7 +34,7 @@ function tableHtml(rows) {
     ${rows.map(r => `<tr><td class="num">${esc(r.id)}</td><td>${esc(r.company)}</td>
       <td><a href="#" data-open="${esc(r.id)}">${esc(r.role)}</a>${r.notes ? `<div class="sub">${esc(r.notes)}</div>` : ""}${followUp(r) ? `<div class="due">${esc(followUp(r))}</div>` : ""}</td>
       <td><span class="pill ${esc(r.status)}">${esc(r.status)}</span></td>
-      <td class="num">${esc(r.date_found)}</td><td class="num">${esc(r.date_sent || "–")}</td><td class="num">${esc(r.match_score)}</td><td>${esc(r.source)}</td></tr>`).join("")}
+      <td class="num">${esc(r.date_found)}</td><td class="num">${esc(r.date_sent || "–")}</td><td class="num" title="Match score out of 100">${esc(r.score100 ?? "")}</td><td>${esc(r.source)}</td></tr>`).join("")}
     </tbody></table></div>`;
 }
 function applyLine(m) {  // "ats:https://…" and friends, in words
@@ -58,7 +58,7 @@ function drawerHtml(r) {
       ${f && f.pdf ? `<a class="btn" href="/api/applications/pdf?id=${encodeURIComponent(r.id)}">Download the resume PDF</a>` : ""}</div>
     <div id="dMsg" class="msg"></div>
     ${r.notes ? `<p class="sub" style="margin-top:14px">Log notes: ${esc(r.notes)}</p>` : ""}
-    <p class="sub">Found on ${esc(r.source || "–")}${r.match_score ? `, match ${esc(r.match_score)}/10` : ""}. ${applyLine(r.apply_method)}</p>
+    <p class="sub">Found on ${esc(r.source || "–")}${r.score100 != null ? `, match ${esc(r.score100)} out of 100` : ""}. ${applyLine(r.apply_method)}</p>
     ${f ? (f.job_md ? `<details><summary>The posting as saved when it was prepared</summary><div class="report">${md(f.job_md)}</div></details>` : "") : `<p class="sub">Loading files…</p>`}
   </aside>`;
 }

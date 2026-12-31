@@ -487,6 +487,15 @@ class SettingsSuggestions(unittest.TestCase):
         self.assertFalse(r["used_resume"])
         self.assertEqual(r["lists"]["target_roles"], [])
 
+    def test_resume_goes_to_the_ai_without_contact_details(self):
+        cfg = {"candidate": {"full_name": "Jane Doe"}}
+        text = "Jane Doe\njane@example.com | +972 50-123-4567 | https://linkedin.com/in/jane-doe | github.com/jane-doe\n" \
+               "Junior developer, 2 years with React and Node.js. Built 3 apps in 2024."
+        out = server.without_contact_details(text, cfg)
+        for secret in ("Jane", "Doe", "jane@example.com", "123-4567", "linkedin", "github.com"):
+            self.assertNotIn(secret, out)
+        self.assertIn("2 years with React and Node.js. Built 3 apps in 2024.", out)
+
     def test_skills_list_is_cleaned(self):
         r = self.ask({"kind": "skills", "roles": ["Nurse"]}, chat_json=lambda *a, **k: ["Phlebotomy", "phlebotomy", "x" * 90, {"a": 1}])
         self.assertEqual(r["lists"], {"extra_skills": ["Phlebotomy", "x" * 40]})

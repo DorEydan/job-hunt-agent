@@ -134,6 +134,18 @@ class Fields(unittest.TestCase):
         self.assertNotIn("Excel", r["missing"])                       # not on the candidate's list, so not looked for
 
 
+class Starters(unittest.TestCase):
+    def test_suggested_companies_are_well_formed(self):
+        js = jobsources
+        for country, items in js.STARTERS.items():
+            self.assertEqual(len(items), len({(a, t) for a, t, _ in items}), country)
+            for ats, token, name in items:
+                self.assertIn(ats, js.BOARDS)
+                self.assertRegex(token, r"^[A-Za-z0-9][A-Za-z0-9_-]{0,60}$")
+                self.assertTrue(name.strip())
+        self.assertIn("Israel", js.catalog()["starters"])
+
+
 class Scoring(unittest.TestCase):
     def test_office_only_jobs_can_be_switched_off(self):
         office = job(description=POSTING + "\nThis is an on-site role, five days a week in our office.")

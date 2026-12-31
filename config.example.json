@@ -250,7 +250,7 @@
     {
       "id": "telegram",
       "name": "Telegram channels",
-      "enabled": true,
+      "enabled": false,
       "needs_signin": false,
       "search": "Public previews: https://t.me/s/secretjuniordevelopers , https://t.me/s/hitech_jobs_in_israel",
       "apply": "The link or email in the post.",
@@ -277,7 +277,7 @@
     {
       "id": "gemini",
       "name": "Gemini (Google search)",
-      "enabled": true,
+      "enabled": false,
       "needs_signin": false,
       "search": "Ask the Gemini tool to Google junior postings for {query} in {location} from the last {days} days; return company, title, location, URL, date only. Send search terms only, never personal details.",
       "apply": "Discovery only: open every link yourself and apply at the original source.",
