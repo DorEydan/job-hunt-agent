@@ -134,6 +134,27 @@ class Fields(unittest.TestCase):
         self.assertNotIn("Excel", r["missing"])                       # not on the candidate's list, so not looked for
 
 
+class WhereTheJobIs(unittest.TestCase):
+    """A company board gives a location line and no 'remote' flag: the location decides, not a word in the text."""
+    TEXT = POSTING + "\nWe work closely with remote teams around the world."
+
+    def reason(self, **over):
+        return jobs.evaluate(job(description=self.TEXT, remote=None, **over), cfg(), jobs.settings(cfg()), {"default": SKILLS}, {}, [], TODAY)["filtered"]
+
+    def test_a_job_listed_abroad_is_not_remote_because_the_text_says_remote(self):
+        self.assertIn("New York", self.reason(location="New York"))
+        self.assertIn("United States", self.reason(location="United States"))
+        self.assertEqual(self.reason(location="Tel Aviv"), "")
+        self.assertEqual(self.reason(location="Tel Aviv | New York"), "")
+        self.assertEqual(self.reason(location=""), "")                      # no location at all: the text is all we have
+
+    def test_remote_for_another_country_on_a_company_board(self):
+        for where in ("Remote US", "USA - Remote", "Remote (US)"):
+            self.assertIn("remote, but only for", self.reason(location=where), where)
+        self.assertEqual(self.reason(location="Remote - EMEA"), "")
+        self.assertEqual(self.reason(location="Remote, Israel"), "")
+
+
 class Starters(unittest.TestCase):
     def test_suggested_companies_are_well_formed(self):
         js = jobsources
@@ -489,6 +510,9 @@ class PanelRoutes(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(d["jobs"], [])
         self.assertIn("greenhouse", [b["id"] for b in d["catalog"]["boards"]])
+        status, small = self.req("GET", "/api/jobs/catalog")
+        self.assertEqual(status, 200)
+        self.assertEqual(set(small["catalog"]), {"boards", "feeds", "starters"})
         self.assertEqual(self.req("GET", "/api/ping")[1]["app"], "job-hunt-agent")
 
     def test_new_routes_keep_the_guards(self):

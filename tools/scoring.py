@@ -323,6 +323,18 @@ def place_names(cfg):
     return [n.strip().lower() for n in names if isinstance(n, str) and len(n.strip()) >= 2]
 
 
+def is_remote_job(job, place_guess):
+    """Remote for real: the source says so, or the title or location line does. A posting whose text merely mentions
+    remote work ("we collaborate with remote teams") counts only when it names no location at all: a job listed in
+    New York is in New York."""
+    if job.get("remote") is True:
+        return True
+    if place_guess != "remote":
+        return False
+    where = job.get("location") or ""
+    return not where.strip() or bool(REMOTE.search(f"{job.get('title', '')}\n{where}"))
+
+
 def filter_reason(job, req, cfg):
     """Why the candidate's own rules rule this job out, or '' when it passes."""
     title, text = job.get("title", ""), job.get("description", "")
@@ -355,7 +367,7 @@ def filter_reason(job, req, cfg):
         return "hybrid (switched off)"
     place = job.get("location", "").lower()
     here = place_names(cfg)
-    is_remote = job.get("remote") is True or req["place"] == "remote"
+    is_remote = is_remote_job(job, req["place"])
     if is_remote and loc.get("accept_remote") is False and not any(h in place for h in here):
         return "remote (switched off)"
     if req["place"] == "onsite" and not is_remote and loc.get("accept_onsite") is False:
@@ -470,7 +482,7 @@ def score(job, cfg, skills, today=None, resume_text=""):
     city = ((cfg.get("candidate") or {}).get("city", "") or "").split(",")[0].strip().lower()
     if place and (any(p in place for p in preferred) or (city and city in place)):
         parts["location"] = (1.0, "in one of your preferred cities")
-    elif job.get("remote") is True or req["place"] == "remote":
+    elif is_remote_job(job, req["place"]):
         parts["location"] = (1.0 if loc_cfg.get("accept_remote", True) else 0.0, "remote")
     elif place and any(h in place for h in place_names(cfg)):
         parts["location"] = (0.7, "in your country; check the distance")

@@ -246,7 +246,7 @@ def in_log(job, rows):
 
 def region_reason(job, cfg, st):
     """A remote job that only takes people from somewhere else."""
-    if job.get("remote") is not True:
+    if job.get("remote") is not True and not scoring.REMOTE.search(f"{job.get('title', '')}\n{job.get('location') or ''}"):
         return ""
     shown = job.get("regions") or []
     if not shown:  # a company board says "remote" next to a place: remote from there, as far as we can tell

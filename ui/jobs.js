@@ -256,7 +256,7 @@ document.addEventListener("keydown", e => {
 
 // ---------- where the postings come from ----------
 pages.feeds = async () => {
-  if (!F.catalog) { const d = await api("/api/jobs"); F.catalog = d.catalog; }
+  if (!F.catalog) F.catalog = (await api("/api/jobs/catalog")).catalog;   // small: not the whole inbox
   const wl = get("watchlist") || []; const feeds = get("feeds") || {};
   const label = id => (F.catalog.boards.find(b => b.id === id) || {}).label || id;
   $("#main").innerHTML = `<h2>Companies and feeds</h2><p class="lead">Where Find jobs looks. These are public job listings that need no sign-in. Sites like LinkedIn stay with the agent (see Sites).</p>

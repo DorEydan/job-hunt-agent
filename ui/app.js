@@ -113,7 +113,9 @@ const dirty = () => JSON.stringify(state.cfg) !== state.saved;
 async function api(path, body) {
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
   const r = await fetch(path, opt);
-  const data = await r.json().catch(() => ({ error: "Bad response from the server." }));
+  let data;
+  try { data = await r.json(); }   // an answer that was cut off must not pass for an empty one
+  catch (e) { throw new Error(r.ok ? "The control panel's answer was cut off. Try again." : r.statusText || "The control panel did not answer."); }
   if (!r.ok && !data.problems) throw new Error(data.error || r.statusText);
   return data;
 }
@@ -137,9 +139,9 @@ function set(path, val) {
 }
 function field(path, label, opts = {}) {
   const v = get(path); const id = "f_" + path.replace(/\W/g, "_");
-  if (opts.type === "lines") return `<div><label for="${id}">${label}</label><textarea id="${id}" data-path="${path}" data-kind="lines">${esc(lines(v))}</textarea>${opts.hint ? `<div class="hint">${opts.hint}</div>` : ""}</div>`;
+  if (opts.type === "lines") return `<div><label for="${id}">${label}</label><textarea id="${id}" data-path="${path}" data-kind="lines" dir="auto">${esc(lines(v))}</textarea>${opts.hint ? `<div class="hint">${opts.hint}</div>` : ""}</div>`;
   if (opts.type === "bool") return `<label class="check"><input type="checkbox" data-path="${path}" data-kind="bool" ${v ? "checked" : ""}> ${label}</label>`;
-  if (opts.type === "text") return `<div><label for="${id}">${label}</label><textarea id="${id}" data-path="${path}" data-kind="str">${esc(v)}</textarea>${opts.hint ? `<div class="hint">${opts.hint}</div>` : ""}</div>`;
+  if (opts.type === "text") return `<div><label for="${id}">${label}</label><textarea id="${id}" data-path="${path}" data-kind="str" dir="auto">${esc(v)}</textarea>${opts.hint ? `<div class="hint">${opts.hint}</div>` : ""}</div>`;
   const t = opts.type === "int" ? "number" : "text";
   return `<div><label for="${id}">${label}</label><input id="${id}" type="${t}" ${opts.type === "int" ? 'min="0" step="1"' : ""} data-path="${path}" data-kind="${opts.type || "str"}" value="${esc(v)}" placeholder="${esc(opts.ph || "")}">${opts.hint ? `<div class="hint">${opts.hint}</div>` : ""}</div>`;
 }
@@ -157,8 +159,8 @@ function kvEditor(objPath, keyLabel, valLabel, opts = {}) {
   return `<div data-kv="${objPath}">
     <div class="kv sub"><span>${keyLabel}</span><span>${valLabel}</span><span></span></div>
     ${rows.map(([k, v], i) => `<div class="kv">
-      <input type="text" data-kvkey="${i}" value="${esc(k)}" aria-label="${keyLabel}">
-      ${opts.multiline ? `<textarea data-kvval="${i}" aria-label="${valLabel}">${esc(v)}</textarea>` : `<input type="text" data-kvval="${i}" value="${esc(v)}" aria-label="${valLabel}" placeholder="${esc(typeof opts.ph === "function" ? opts.ph(k) : opts.ph || "")}">`}
+      <input type="text" data-kvkey="${i}" value="${esc(k)}" aria-label="${keyLabel}" dir="auto">
+      ${opts.multiline ? `<textarea data-kvval="${i}" aria-label="${valLabel}" dir="auto">${esc(v)}</textarea>` : `<input type="text" data-kvval="${i}" value="${esc(v)}" aria-label="${valLabel}" dir="auto" placeholder="${esc(typeof opts.ph === "function" ? opts.ph(k) : opts.ph || "")}">`}
       <button class="icon-btn" data-kvdel="${i}" title="Remove">×</button></div>`).join("")}
     <button class="btn" data-kvadd>+ Add</button></div>`;
 }
@@ -709,7 +711,10 @@ window.addEventListener("beforeunload", e => { if (dirty()) { e.preventDefault()
 
 async function render() {
   renderNav(); updateSavebar();
-  try { await pages[state.wizard ? "setup" : state.tab](); } catch (err) { $("#main").innerHTML = `<div class="card msg bad">${esc(err.message)}</div>`; }
+  try { await pages[state.wizard ? "setup" : state.tab](); } catch (err) {
+    $("#main").innerHTML = `<div class="card"><p class="msg bad" style="margin:0 0 10px">${esc(err.message)}</p><button class="btn" id="retryPage">Try again</button></div>`;
+    $("#retryPage").addEventListener("click", render);
+  }
 }
 (async () => {
   const d = await api("/api/config");

@@ -1266,6 +1266,8 @@ class Handler(BaseHTTPRequestHandler):
                 store = jobs.load()
                 return self._send(200, {**jobs.listing(store), "catalog": jobsources.catalog(), "search": _search_state,
                                         "missing_skills": jobs.missing_skills(store), "settings": jobs.settings(cfg)})
+            if path == "/api/jobs/catalog":
+                return self._send(200, {"catalog": jobsources.catalog()})
             if path == "/api/jobs/status":
                 return self._send(200, _search_state)
             if path == "/api/jobs/item":

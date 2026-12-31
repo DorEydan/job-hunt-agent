@@ -249,11 +249,11 @@ steps.resume = () => {
 steps.applying = () => `${tailoringCard()}${reapplyCard()}<div class="card"><h3>How may the agent apply?</h3>${APPLY_METHODS.map(([k, l]) => field("apply_methods." + k, l, { type: "bool" })).join("")}
     <div class="hint">Jobs that need a method you switched off are listed for you to apply yourself.</div></div>
   <div class="card"><h3>Common form questions</h3><p class="sub" style="margin-top:-6px">The agent answers only from here. Leave blank to be asked.</p><div class="grid">
-    ${field("screening_answers.notice_period", "Notice period / start date", { ph: "e.g. 30 days, immediately" })}
-    ${field("screening_answers.salary_expectation", "Salary expectation", { ph: "e.g. 60,000 EUR / year" })}
-    ${field("screening_answers.authorized_to_work", "Authorized to work in " + (get("country") || "the country") + "?", { ph: "yes / no / needs visa" })}
-    ${field("screening_answers.years_experience", "Years of relevant experience", { ph: "e.g. 1" })}
-    ${field("screening_answers.degree_status", "Degree", { ph: "e.g. BSc Computer Science, completed" })}
+    ${field("screening_answers." + answerKey("notice_period"), "Notice period / start date", { ph: "e.g. 30 days, immediately" })}
+    ${field("screening_answers." + answerKey("salary_expectation"), "Salary expectation", { ph: "e.g. 60,000 EUR / year" })}
+    ${field("screening_answers." + answerKey("authorized_to_work"), "Authorized to work in " + (get("country") || "the country") + "?", { ph: "yes / no / needs visa" })}
+    ${field("screening_answers." + answerKey("years_experience"), "Years of relevant experience", { ph: "e.g. 1" })}
+    ${field("screening_answers." + answerKey("degree_status"), "Degree", { ph: "e.g. BSc Computer Science, completed" })}
   </div></div>
   <div class="card">${field("cover_note_in_forms", "Paste the cover letter / note into optional fields", { type: "bool" })}${field("notifications", "Notify me when a run finds jobs", { type: "bool" })}
     <div class="check sub">✓ Nothing is sent until you approve it. (You can allow automatic sending later, on the Applying page.)</div></div>${navButtons()}`;
@@ -339,6 +339,11 @@ async function upload(kind, file) {
   return api("/api/upload", { kind, filename: file.name, data: await readFileB64(file), heading: get("skills_heading") || "Technical Skills", variant: "default" });
 }
 
+// The settings may already hold the same question under a longer name (salary_expectation_ils_monthly): use that one
+// instead of adding a second line for the same question.
+function answerKey(base) {
+  return Object.keys(get("screening_answers") || {}).find(k => !k.startsWith("_") && answerExample(k) === answerExample(base)) || base;
+}
 function validateStep() {
   if (at("you")) {
     if (!(get("candidate.full_name") || "").trim() || /Your Name/.test(get("candidate.full_name"))) return "Enter your name.";
